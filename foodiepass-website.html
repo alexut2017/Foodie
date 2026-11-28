@@ -397,7 +397,8 @@ async function loadDirectory() {
   directory.error = false;
   if (sb) {
     try {
-      const r = await sb.from('restaurants').select('id, name, description, cuisine, city, state, address, hours, phone, website_url, lat, lng, dine_in, pickup, offer_text, founding_until, listed_at, featured, photo_url').eq('status', 'active').order('name');
+      // Restaurants only for now: local businesses (kind = 'business') join the member directory with the Explore tab.
+      const r = await sb.from('restaurants').select('id, name, description, cuisine, city, state, address, hours, phone, website_url, lat, lng, dine_in, pickup, offer_text, founding_until, listed_at, featured, photo_url').eq('status', 'active').eq('kind', 'restaurant').order('name');
       if (r.error) throw r.error;
       RESTAURANTS = r.data.map(restaurantFromRow);
       CUISINES = [...new Set(RESTAURANTS.map((x) => x.cuisine).filter(Boolean))].sort();
@@ -1201,6 +1202,30 @@ function vPassBody(inShell) {
 const US_STATES = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'];
 // Used by the restaurant form and the admin listing, so the Restaurants page filter stays consistent.
 const CUISINE_OPTIONS = ['American', 'Bakery', 'Barbecue', 'Breakfast & Brunch', 'Burgers', 'Cafe & Coffee', 'Cajun & Creole', 'Caribbean', 'Chinese', 'Greek', 'Indian', 'Italian', 'Japanese', 'Korean', 'Latin American', 'Mediterranean', 'Middle Eastern', 'Pizza', 'Seafood', 'Southern', 'Steakhouse', 'Tex-Mex', 'Thai', 'Vegetarian & Vegan', 'Vietnamese', 'Other'];
+// Local businesses (health and wellness) pick a service instead of a cuisine. It's saved in the same cuisine field.
+// To do: let admins add or edit this list (and the cuisine list) from the admin console instead of here.
+const SERVICE_OPTIONS = ['Hair Salon', 'Barbershop', 'Nail Salon', 'Spa & Massage', 'Skin Care & Esthetics', 'Gym & Fitness', 'Yoga & Pilates', 'Wellness', 'Other'];
+// Wording that changes with the business type, on the application form and the admin form.
+const KIND_TEXT = {
+  restaurant: { label: 'Restaurant', name: 'Restaurant Name', category: 'Cuisine', options: CUISINE_OPTIONS, about: 'Tell Us About Your Restaurant', desc: 'Describe Your Restaurant', offer: '10% Off Food, Every Day', site: 'yourrestaurant.com', noun: 'restaurant' },
+  business: { label: 'Local Business', name: 'Business Name', category: 'Service', options: SERVICE_OPTIONS, about: 'Tell Us About Your Business', desc: 'Describe Your Business', offer: '15% Off Any Service', site: 'yourbusiness.com', noun: 'business' },
+};
+const kindText = (k) => KIND_TEXT[k === 'business' ? 'business' : 'restaurant'];
+// Category options for a business type, keeping a saved value that isn't on the list so editing never loses it.
+function categoryOptions(kind, current) {
+  const list = kindText(kind).options, all = current && !list.includes(current) ? [current, ...list] : list;
+  return '<option value=""></option>' + all.map((c) => `<option value="${esc(c)}"${c === current ? ' selected' : ''}>${esc(c)}</option>`).join('');
+}
+// Swaps the labels and the Cuisine / Service list when the Business Type dropdown changes (p = application form, a = admin).
+function applyKind(prefix, kind) {
+  const t = kindText(kind);
+  document.querySelectorAll(`[data-kind-text^="${prefix}:"]`).forEach((el) => { el.textContent = t[el.dataset.kindText.split(':')[1]]; });
+  // Switching type clears a choice that only belongs to the other list (a salon's "Nail Salon" isn't a cuisine).
+  const cat = $('#' + prefix + 'Cuisine'); if (cat) cat.innerHTML = categoryOptions(kind, t.options.includes(cat.value) ? cat.value : '');
+  const offer = $('#' + prefix + 'Offer'); if (offer) offer.placeholder = t.offer;
+  const site = $('#' + prefix + 'Website'); if (site) site.placeholder = t.site;
+  document.querySelectorAll(`[data-kind-only="${prefix}:restaurant"]`).forEach((el) => { el.hidden = kind === 'business'; });
+}
 function vPartners() {
   return `
   <section class="hero on-dark page-banner"><div class="wrap hero-in">
@@ -1209,9 +1234,10 @@ function vPartners() {
   <section class="sand"><div class="wrap band" style="align-items: start">
     <div class="sec-head" style="margin:0"><p class="eyebrow">What we ask</p><h2>Two things<br>We do the rest</h2><p>1. Honor your offer for any member with a live pass.<br>2. Brief your staff on how LocalScout works. Our one-page <a href="#staff-guide" data-go="staff-guide">staff guide</a> covers it.</p><p style="margin-top:10px">No passwords to keep track of. We set up your listing; then your <a href="#owner" data-go="owner">owner page</a> shows member visits each week and lets you update your offer, hours and photo. You sign in with a code we email you.</p><p style="margin-top:10px">Already a partner? <a href="#owner" data-go="owner">Open your owner page</a> \u00b7 <a href="#staff-guide" data-go="staff-guide">Staff guide</a></p><p style="margin-top:10px"><b>Founding partners</b> get top placement on the map for 12 months.</p></div>
     <div class="card">
-      ${ui.partnerSent ? '<div class="note ok"><b>Thanks!</b> We have your details and just emailed you a confirmation. We\u2019ll be in touch within two business days and add your restaurant to the map.</div>' : `<h3>Tell Us About Your Restaurant</h3>
+      ${ui.partnerSent ? `<div class="note ok"><b>Thanks!</b> We have your details and just emailed you a confirmation. We\u2019ll be in touch within two business days and add your ${kindText(ui.partnerSent).noun} to the map.</div>` : `<h3 data-kind-text="p:about">Tell Us About Your Restaurant</h3>
       <form class="stack" id="partnerForm">
-        <label class="f">Restaurant Name<input id="pName" required maxlength="120"></label>
+        <label class="f">Business Type<select id="pKind" required><option value="restaurant">Restaurant</option><option value="business">Local Business</option></select><span class="small muted" style="font-weight:400">Local businesses include hair and nail salons, spas, gyms and other health and wellness services.</span></label>
+        <label class="f"><span data-kind-text="p:name">Restaurant Name</span><input id="pName" required maxlength="120"></label>
         <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
           <label class="f" style="min-width: 0">First Name<input id="pFirst" required maxlength="59" autocomplete="given-name" style="width: 100%; min-width: 0"></label>
           <label class="f" style="min-width: 0">Last Name<input id="pLast" required maxlength="60" autocomplete="family-name" style="width: 100%; min-width: 0"></label>
@@ -1226,10 +1252,12 @@ function vPartners() {
           <label class="f" style="min-width: 0">State<select id="pState" required autocomplete="address-level1" style="width: 100%; min-width: 0"><option value=""></option>${US_STATES.map((s) => `<option>${s}</option>`).join('')}</select></label>
           <label class="f" style="min-width: 0">Zip<input id="pZip" required maxlength="10" inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?" title="Enter a 5-digit zip code" autocomplete="postal-code" style="width: 100%; min-width: 0"></label>
         </div>
-        <label class="f">Cuisine<select id="pCuisine" required><option value=""></option>${CUISINE_OPTIONS.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></label>
+        <label class="f"><span data-kind-text="p:category">Cuisine</span><select id="pCuisine" required>${categoryOptions('restaurant', '')}</select></label>
         <label class="f">Website<input id="pWebsite" maxlength="300" inputmode="url" autocomplete="url" placeholder="yourrestaurant.com"></label>
         ${hoursEditor('p', ui.partnerHours)}
-        <label class="f">Describe Your Restaurant<textarea id="pDesc" required maxlength="2000" rows="4"></textarea></label>
+        <label class="f"><span data-kind-text="p:desc">Describe Your Restaurant</span><textarea id="pDesc" required maxlength="2000" rows="4"></textarea></label>
+        <label class="f">Photo For Your Listing (Optional)<input id="pPhoto" type="file" accept="image/jpeg,image/png,image/webp"><span class="small muted" style="font-weight:400">The picture members see on your page. JPG, PNG or WebP, under 5 MB.</span></label>
+        <div id="pPhotoPreview"></div>
         <label class="f">The Offer You\u2019d Like To Give Members<input id="pOffer" maxlength="200" placeholder="10% Off Food, Every Day"></label>
         <label aria-hidden="true" style="position:absolute; left:-9999px">Leave this empty<input id="pHp" tabindex="-1" autocomplete="off"></label>
         <button class="btn pri" type="submit" id="pSend">Send</button>
@@ -1325,7 +1353,7 @@ function vPrivacy() {
 const adminState = { checkedFor: null, loaded: false, isAdmin: false, failed: false, tab: 'overview', apps: [], restaurants: [], contacts: {}, contactsReady: false, customers: null, customersError: false, q: '', status: 'all', draft: null, msg: null };
 const isAdminNow = () => !!(member && adminState.isAdmin && adminState.checkedFor === member.id);
 let adminMap = null, adminPin = null;
-const blankDraft = () => ({ id: null, appId: null, name: '', description: '', cuisine: '', address: '', address_line1: '', address_line2: '', city: '', state: '', zip: '', hours: '', hours_json: null, phone: '', website_url: '', lat: null, lng: null, dine_in: true, pickup: false, offer_text: '', founding_until: null, featured: false, photo_url: null, status: 'draft', contact_first: '', contact_last: '', contact_phone: '', contact_email: '' });
+const blankDraft = () => ({ id: null, appId: null, kind: 'restaurant', name: '', description: '', cuisine: '', address: '', address_line1: '', address_line2: '', city: '', state: '', zip: '', hours: '', hours_json: null, phone: '', website_url: '', lat: null, lng: null, dine_in: true, pickup: false, offer_text: '', founding_until: null, featured: false, photo_url: null, status: 'draft', contact_first: '', contact_last: '', contact_phone: '', contact_email: '' });
 // A restaurant ready for the form: private contact attached, and an older one-line address put in Line 1 to tidy up.
 function restaurantDraft(r) {
   const c = adminState.contacts[r.id] || {};
@@ -1587,9 +1615,10 @@ function adminApps() {
   if (!adminState.apps.length) return '<div class="card"><h3>No applications yet</h3><p>New restaurant sign-ups will appear here.</p></div>';
   const row = (k, v) => (v ? `<p><b>${k}:</b> ${esc(v)}</p>` : '');
   return adminState.apps.map((a) => `<div class="card" style="gap:8px">
-    <div class="rc-top"><h3>${esc(a.restaurant_name)}</h3><span class="badge">${esc(a.status)}</span></div>
+    <div class="rc-top"><h3>${esc(a.restaurant_name)}</h3><span class="badge">${esc(kindText(a.kind).label)}</span><span class="badge">${esc(a.status)}</span></div>
     <p class="small muted">Received ${esc(fmtDate(a.created_at))}</p>
-    ${row('Contact', a.first_name ? `${a.first_name} ${a.last_name || ''}`.trim() : a.contact_name)}${a.phone || a.email ? row('Business phone', formatPhone(a.phone) || a.phone) + row('Email', a.email) : row('Reach them at', a.contact_reach)}${row('Public phone', formatPhone(a.public_phone) || a.public_phone)}${row('Hours', a.hours)}${row('Address', a.address)}${row('Cuisine', a.cuisine)}${a.website_url ? `<p><b>Website:</b> <a href="${esc(websiteUrl(a.website_url))}" target="_blank" rel="noopener noreferrer">${esc(a.website_url)}</a></p>` : ''}${row('Description', a.description)}${row('Offer they suggested', a.proposed_offer)}${row('Slowest nights', a.slow_nights)}
+    ${/^https:\/\//.test(a.photo_url || '') ? `<a href="${esc(a.photo_url)}" target="_blank" rel="noopener"><img src="${esc(a.photo_url)}" alt="Photo sent with this application" loading="lazy" style="width:100%; max-width:320px; aspect-ratio:16/10; object-fit:cover; border-radius:12px; display:block"></a>` : ''}
+    ${row('Contact', a.first_name ? `${a.first_name} ${a.last_name || ''}`.trim() : a.contact_name)}${a.phone || a.email ? row('Business phone', formatPhone(a.phone) || a.phone) + row('Email', a.email) : row('Reach them at', a.contact_reach)}${row('Public phone', formatPhone(a.public_phone) || a.public_phone)}${row('Hours', a.hours)}${row('Address', a.address)}${row(kindText(a.kind).category, a.cuisine)}${a.website_url ? `<p><b>Website:</b> <a href="${esc(websiteUrl(a.website_url))}" target="_blank" rel="noopener noreferrer">${esc(a.website_url)}</a></p>` : ''}${row('Description', a.description)}${row('Offer they suggested', a.proposed_offer)}${row('Slowest nights', a.slow_nights)}
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px">
       ${a.status === 'added' ? '' : `<button class="btn sm pri" data-act="adminFromApp" data-id="${esc(a.id)}">Create Listing</button>`}
       ${a.status === 'new' ? `<button class="btn sm" data-act="adminAppStatus" data-id="${esc(a.id)}" data-status="contacted">Mark Contacted</button>` : ''}
@@ -1604,13 +1633,18 @@ async function adminDeleteApp(id) {
   const { data, error } = await sb.from('partner_applications').delete().eq('id', id).select('id');
   adminState.confirmApp = null;
   if (error || !data || !data.length) { console.warn('LocalScout: application not deleted', error); toast('That application wasn’t deleted. Try again.'); return rerenderAdmin(); }
+  // Its photo goes too, unless a listing made from the application is using it.
+  const app = adminState.apps.find((a) => a.id === id), path = app && restaurantPhotoPath(app.photo_url);
+  if (path && path.startsWith('applications/') && !adminState.restaurants.some((r) => r.photo_url === app.photo_url)) {
+    const rm = await sb.storage.from('restaurant-photos').remove([path]); if (rm.error) console.warn('LocalScout: application photo not removed', rm.error);
+  }
   adminState.apps = adminState.apps.filter((a) => a.id !== id);
   toast('Application deleted'); rerenderAdmin();
 }
 function rerenderAdmin() { const y = window.scrollY; go('admin'); window.scrollTo(0, y); }
 function adminRestaurants() {
   const list = adminState.restaurants.length ? adminState.restaurants.map((r) => `<div class="card" style="flex-direction:row; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
-    <div style="display:grid; gap:4px; min-width:0"><h3>${esc(r.name)}</h3><p class="small muted">${esc(r.status)}${r.offer_text ? ' · ' + esc(r.offer_text) : ''}</p></div>
+    <div style="display:grid; gap:4px; min-width:0"><h3>${esc(r.name)}</h3><p class="small muted">${r.kind === 'business' ? 'Local business · ' : ''}${esc(r.status)}${r.offer_text ? ' · ' + esc(r.offer_text) : ''}</p></div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">${adminState.pins && adminState.pins.has(r.id) ? '' : '<span class="small" style="color:#8F3215">No staff PIN</span>'}<button class="btn sm" data-act="emailOwner" data-id="${esc(r.id)}">Send Owner Email</button><button class="btn sm" data-act="adminEdit" data-id="${esc(r.id)}">Edit</button></div>
   </div>`).join('') : '<div class="card"><h3>No restaurants yet</h3><p>Add one here, or create a listing from an application.</p></div>';
   return `<div class="grid" style="gap:12px">${list}</div>`;
@@ -1623,7 +1657,8 @@ function adminForm() {
     ${adminState.msg ? `<div class="note" role="alert" style="background:#FCE7DF; color:#8F3215">${esc(adminState.msg)}</div>` : ''}
     <form class="stack" id="adminForm" novalidate>
       <p class="eyebrow" style="margin-top:6px">From The Application</p>
-      <label class="f">Restaurant Name<input id="aName" maxlength="120" value="${esc(r.name)}"></label>
+      <label class="f">Business Type<select id="aKind">${opt('restaurant', 'Restaurant', r.kind)}${opt('business', 'Local Business', r.kind)}</select></label>
+      <label class="f"><span data-kind-text="a:name">${kindText(r.kind).name}</span><input id="aName" maxlength="120" value="${esc(r.name)}"></label>
       <p class="small muted" style="margin-bottom:-6px">Contact person (private, never shown on the site)</p>
       <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px">
         <label class="f" style="min-width:0">First Name<input id="aFirst" maxlength="60" autocomplete="off" value="${esc(r.contact_first)}" style="width:100%; min-width:0"></label>
@@ -1639,12 +1674,12 @@ function adminForm() {
         <label class="f" style="min-width:0">State<select id="aState" style="width:100%; min-width:0">${opt('', '', r.state)}${US_STATES.map((s) => opt(s, s, r.state)).join('')}</select></label>
         <label class="f" style="min-width:0">Zip<input id="aZip" maxlength="10" inputmode="numeric" autocomplete="off" value="${esc(r.zip)}" style="width:100%; min-width:0"></label>
       </div>
-      <label class="f">Cuisine<select id="aCuisine">${opt('', '', r.cuisine)}${(r.cuisine && !CUISINE_OPTIONS.includes(r.cuisine) ? [r.cuisine, ...CUISINE_OPTIONS] : CUISINE_OPTIONS).map((c) => opt(c, c, r.cuisine)).join('')}</select></label>
-      <label class="f">Website<input id="aWebsite" maxlength="300" value="${esc(r.website_url)}" placeholder="yourrestaurant.com"></label>
+      <label class="f"><span data-kind-text="a:category">${kindText(r.kind).category}</span><select id="aCuisine">${categoryOptions(r.kind, r.cuisine)}</select></label>
+      <label class="f">Website<input id="aWebsite" maxlength="300" value="${esc(r.website_url)}" placeholder="${kindText(r.kind).site}"></label>
       ${r.hours && !(r.hours_json && r.hours_json.length) ? `<div class="note">Hours saved before the picker: <b>${esc(r.hours)}</b>. Enter them below to replace this, or leave the picker empty to keep it.</div>` : ''}
       ${hoursEditor('a', r.hours_json)}
-      <label class="f">Describe Your Restaurant<textarea id="aDesc" rows="3">${esc(r.description)}</textarea></label>
-      <label class="f">The Offer You’d Like To Give Members<input id="aOffer" maxlength="120" value="${esc(r.offer_text)}" placeholder="10% Off Food, Every Day"></label>
+      <label class="f"><span data-kind-text="a:desc">${kindText(r.kind).desc}</span><textarea id="aDesc" rows="3">${esc(r.description)}</textarea></label>
+      <label class="f">The Offer You’d Like To Give Members<input id="aOffer" maxlength="120" value="${esc(r.offer_text)}" placeholder="${kindText(r.kind).offer}"></label>
       <label class="f">Staff PIN (4 digits)<input id="aPin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="${r.id && adminState.pins && adminState.pins.has(r.id) ? 'Set. Type a new PIN to change it' : 'Not set yet'}"></label>
       <p class="small muted">Servers type this PIN on the member’s phone to confirm each visit. The owner can change it on their owner page.</p>
       <p class="eyebrow" style="margin-top:14px">Listing Details</p>
@@ -1655,8 +1690,10 @@ function adminForm() {
         <label class="f">Latitude<input id="aLat" type="number" step="any" value="${esc(r.lat)}"></label>
         <label class="f">Longitude<input id="aLng" type="number" step="any" value="${esc(r.lng)}"></label>
       </div>
-      <label style="display:flex; gap:10px; align-items:center"><input type="checkbox" id="aDine" style="width:20px; height:20px"${r.dine_in ? ' checked' : ''}> Dine-in</label>
-      <label style="display:flex; gap:10px; align-items:center"><input type="checkbox" id="aPickup" style="width:20px; height:20px"${r.pickup ? ' checked' : ''}> Pickup</label>
+      <div data-kind-only="a:restaurant" style="display:grid; gap:12px"${r.kind === 'business' ? ' hidden' : ''}>
+        <label style="display:flex; gap:10px; align-items:center"><input type="checkbox" id="aDine" style="width:20px; height:20px"${r.dine_in ? ' checked' : ''}> Dine-in</label>
+        <label style="display:flex; gap:10px; align-items:center"><input type="checkbox" id="aPickup" style="width:20px; height:20px"${r.pickup ? ' checked' : ''}> Pickup</label>
+      </div>
       <label style="display:flex; gap:10px; align-items:center"><input type="checkbox" id="aFeatured" style="width:20px; height:20px"${r.featured ? ' checked' : ''}> Featured on the home page</label>
       <label class="f">Photo of the location (JPG, PNG or WebP, under 5 MB)<input id="aPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>
       <div id="aPhotoPreview">${adminPhotoPreview(r)}</div>
@@ -1724,11 +1761,13 @@ async function adminSave() {
   const orNull = (id) => v(id) || null;
   const phone = (id) => { const f = formatPhone(v(id)); return f === null ? v(id) : f || null; }; // 555-555-5555, or as typed if it can't be
   const row = {
+    kind: v('aKind') === 'business' ? 'business' : 'restaurant',
     name: v('aName'), description: v('aDesc'), offer_text: v('aOffer'), cuisine: v('aCuisine'),
     address_line1: orNull('aLine1'), address_line2: orNull('aLine2'), city: orNull('aCity'), state: orNull('aState'), zip: orNull('aZip'),
     address: joinAddress(v('aLine1'), v('aLine2'), v('aCity'), v('aState'), v('aZip')) || null,
     hours: null, hours_json: null, phone: phone('aPhone'), website_url: websiteUrl(v('aWebsite')) || null,
-    lat: num('aLat'), lng: num('aLng'), dine_in: $('#aDine').checked, pickup: $('#aPickup').checked,
+    // Dine-in and Pickup only apply to restaurants.
+    lat: num('aLat'), lng: num('aLng'), dine_in: v('aKind') !== 'business' && $('#aDine').checked, pickup: v('aKind') !== 'business' && $('#aPickup').checked,
     founding_until: v('aFounding') ? new Date(v('aFounding') + 'T12:00:00').toISOString() : null, status: v('aStatus'),
     featured: $('#aFeatured').checked, photo_url: adminState.draft.photo_url,
   };
@@ -1819,7 +1858,7 @@ function adminFromApp(id) {
   const reach = a.contact_reach || '';
   const fromReach = (label) => { const m = new RegExp(label + ':\\s*([^|]+)', 'i').exec(reach); return m ? m[1].trim() : ''; };
   const looseEmail = /\S+@\S+/.exec(reach);
-  adminState.draft = { ...blankDraft(), appId: a.id, name: a.restaurant_name, description: a.description, cuisine: a.cuisine || '',
+  adminState.draft = { ...blankDraft(), appId: a.id, kind: a.kind === 'business' ? 'business' : 'restaurant', photo_url: a.photo_url || null, name: a.restaurant_name, description: a.description, cuisine: a.cuisine || '',
     contact_first: a.first_name || names[0] || '', contact_last: a.last_name || names.slice(1).join(' '),
     contact_phone: a.phone || fromReach('Phone') || (looseEmail ? '' : reach), contact_email: a.email || fromReach('Email') || (looseEmail ? looseEmail[0] : ''),
     address_line1: a.address_line1 || (a.city ? '' : a.address || ''), address_line2: a.address_line2 || '', city: a.city || a.district_text || '',
@@ -1904,6 +1943,22 @@ function joinAddress(line1, line2, city, state, zip) {
   return [line1, line2, city, tail].filter(Boolean).join(', ');
 }
 function websiteUrl(s) { s = String(s || '').trim(); return s && !/^https?:\/\//i.test(s) ? 'https://' + s : s; }
+// The photo an applicant wants on their listing: checked and previewed when chosen, uploaded when they press Send.
+function partnerPhotoChosen(input) {
+  const file = input.files && input.files[0], box = $('#pPhotoPreview');
+  if (!file) { box.innerHTML = ''; return; }
+  if (!PHOTO_TYPES.includes(file.type)) { input.value = ''; box.innerHTML = ''; return toast('Choose a JPG, PNG or WebP image.'); }
+  if (file.size > 5242880) { input.value = ''; box.innerHTML = ''; return toast('Choose an image under 5 MB.'); }
+  box.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Your listing photo" style="width:100%; max-width:320px; aspect-ratio:16/10; object-fit:cover; border-radius:12px; display:block">`;
+}
+async function uploadApplicationPhoto() {
+  const input = $('#pPhoto'), file = input && input.files && input.files[0];
+  if (!file) return { url: null };
+  const path = 'applications/' + newId() + '.' + file.type.split('/')[1];
+  const up = await sb.storage.from('restaurant-photos').upload(path, file, { contentType: file.type, upsert: false });
+  if (up.error) return { error: up.error };
+  return { url: sb.storage.from('restaurant-photos').getPublicUrl(path).data.publicUrl };
+}
 async function submitPartner() {
   if (!sb) return toast('The sign-up form isn’t connected yet.');
   const v = (id) => $('#' + id).value.trim();
@@ -1917,26 +1972,39 @@ async function submitPartner() {
   const hoursIssue = hours.length ? hoursProblem(hours) : null;
   if (hoursIssue) return toast(hoursIssue);
   const btn = $('#pSend'); btn.disabled = true; btn.textContent = 'Sending…';
+  const photo = await uploadApplicationPhoto();
+  if (photo.error) {
+    console.warn('LocalScout: application photo not uploaded', photo.error);
+    btn.disabled = false; btn.textContent = 'Send';
+    return toast('Your photo didn’t upload. Try again, or remove it and send without one.');
+  }
   // The combined fields keep older applications readable; the separate ones fill the admin form.
   const base = { p_restaurant_name: v('pName'), p_contact_name: `${v('pFirst')} ${v('pLast')}`, p_contact_reach: `Phone: ${v('pPhone')} | Email: ${v('pEmail')}`, p_description: v('pDesc'), p_address: joinAddress(v('pAddress1'), v('pAddress2'), v('pCity'), v('pState'), v('pZip')), p_district: v('pCity'), p_cuisine: v('pCuisine'), p_proposed_offer: v('pOffer'), p_hp: v('pHp') };
   const fields = { p_first_name: v('pFirst'), p_last_name: v('pLast'), p_phone: v('pPhone'), p_email: v('pEmail'), p_address_line1: v('pAddress1'), p_address_line2: v('pAddress2'), p_city: v('pCity'), p_state: v('pState'), p_zip: v('pZip'), p_website: websiteUrl(v('pWebsite')) };
   const send = (args) => sb.rpc('submit_partner_application', args).then((r) => r, () => ({ error: { message: 'network' } }));
   const latest = { p_public_phone: v('pPublicPhone'), p_hours: hoursText(hours), p_hours_json: hours.length ? hours : null };
-  let { error } = await send({ ...base, ...fields, ...latest });
-  if (error && error.code === 'PGRST202') {
-    // The database hasn't been updated yet: send what it accepts and keep the rest in the description.
-    const extra = [latest.p_public_phone && 'Public phone: ' + latest.p_public_phone, latest.p_hours && 'Hours: ' + latest.p_hours].filter(Boolean).join('\n');
-    const description = base.p_description + (extra ? '\n\n' + extra : '');
-    ({ error } = await send({ ...base, ...fields, p_description: description }));
-    if (error && error.code === 'PGRST202') ({ error } = await send({ ...base, p_description: description + (fields.p_website ? '\nWebsite: ' + fields.p_website : '') }));
-  }
+  const kind = v('pKind') === 'business' ? 'business' : 'restaurant';
+  // Newest form of the call first. If the database doesn't know a field yet (PGRST202), the next try leaves the newest
+  // fields out and keeps what they said in the description, so nothing the applicant typed is lost.
+  const withNotes = (...lines) => { const l = lines.filter(Boolean); return base.p_description + (l.length ? '\n\n' + l.join('\n') : ''); };
+  const photoNote = photo.url && 'Photo: ' + photo.url, kindNote = kind === 'business' && 'Business type: Local business';
+  const olderNotes = [latest.p_public_phone && 'Public phone: ' + latest.p_public_phone, latest.p_hours && 'Hours: ' + latest.p_hours];
+  const attempts = [
+    { ...base, ...fields, ...latest, p_kind: kind, p_photo_url: photo.url },
+    { ...base, ...fields, ...latest, p_kind: kind, p_description: withNotes(photoNote) },
+    { ...base, ...fields, ...latest, p_description: withNotes(kindNote, photoNote) },
+    { ...base, ...fields, p_description: withNotes(kindNote, photoNote, ...olderNotes) },
+    { ...base, p_description: withNotes(kindNote, photoNote, ...olderNotes, fields.p_website && 'Website: ' + fields.p_website) },
+  ];
+  let error;
+  for (const args of attempts) { ({ error } = await send(args)); if (!error || error.code !== 'PGRST202') break; }
   if (error) {
     btn.disabled = false; btn.textContent = 'Send';
     return toast(error.message === 'rate_limited' ? 'We’re getting a lot of sign-ups. Please try again in a little while.' : 'That didn’t send. Check your connection and try again.');
   }
   // Confirmation email to the applicant (sent at most once, only for an application made in the last few minutes).
   fetch(FN_URL + '/partner-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'received', email: fields.p_email }) }).catch(() => {});
-  ui.partnerSent = true; go('partners');
+  ui.partnerSent = kind; go('partners');
 }
 
 // ---------- Visit pass: the member picks the restaurant, staff confirm with the restaurant's 4-digit PIN ----------
@@ -2343,6 +2411,9 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'custStatus') { adminState.status = e.target.value; refreshCustomers(); }
   if (e.target.id === 'cuisineSel') { ui.cuisine = e.target.value; refreshResults(true); }
   if (e.target.id === 'sortSel') { ui.sort = e.target.value; if (ui.sort === 'near' && !ui.here) toast('Tap \u201CUse my location\u201D to sort by distance.'); refreshResults(false); }
+  if (e.target.id === 'pKind') applyKind('p', e.target.value);
+  if (e.target.id === 'pPhoto') partnerPhotoChosen(e.target);
+  if (e.target.id === 'aKind') applyKind('a', e.target.value);
   if (e.target.id === 'aPhoto') adminPhotoChosen(e.target);
   if (e.target.id === 'aLat' || e.target.id === 'aLng') { const lat = parseFloat($('#aLat').value), lng = parseFloat($('#aLng').value); if (isFinite(lat) && isFinite(lng)) setAdminPin(lat, lng, false); }
 });
