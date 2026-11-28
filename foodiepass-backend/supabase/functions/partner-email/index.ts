@@ -29,10 +29,29 @@ function layout(title: string, inner: string) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#172A2A;background:#F6F4EF">
   <p style="font-size:22px;font-weight:800;margin:0 0 16px">Local<span style="color:#E2552B">Scout</span></p>
   <h2 style="font-size:20px;margin:0 0 12px">${title}</h2>${inner}
-  <p style="font-size:13px;color:#4A5857;margin:24px 0 0">Questions? Just reply to this email.</p></div>`;
+  <p style="font-size:13px;color:#4A5857;margin:24px 0 0">Need to change something? Just reply to this email.</p></div>`;
 }
 const p = (s: string) => `<p style="font-size:16px;line-height:1.5;margin:0 0 12px">${s}</p>`;
 const btn = (href: string, label: string) => `<p style="margin:16px 0"><a href="${href}" style="background:#E2552B;color:#172A2A;font-weight:700;text-decoration:none;padding:12px 20px;border-radius:999px;display:inline-block">${label}</a></p>`;
+
+// Sent right after a restaurant or local business applies. No owner login or staff PIN while those are parked
+// (see parked/owner-portal-and-staff-pin): staff just look at the member's live pass.
+type Application = { kind?: string | null; restaurant_name: string; first_name?: string | null; cuisine?: string | null; proposed_offer?: string | null };
+export function receivedEmail(app: Application) {
+  const business = app.kind === 'business';
+  const row = (k: string, v: string) => `<tr><td style="padding:4px 12px 4px 0;color:#4A5857;white-space:nowrap;vertical-align:top">${k}</td><td style="padding:4px 0">${v}</td></tr>`;
+  return layout('Thanks for applying!',
+    p(`Hi ${esc(app.first_name || 'there')},`) +
+    p(`Thanks for applying to put <b>${esc(app.restaurant_name)}</b> on LocalScout. Here’s what happens next:`) +
+    p('<b>1. We review your application.</b> We usually reply within two business days.') +
+    p('<b>2. We set up your listing.</b> If it’s a good fit, we’ll confirm your member offer with you and add your listing with your photo, hours and offer. There’s nothing for you to log in to or manage.') +
+    p('<b>3. Members start visiting.</b> LocalScout members find you in Explore. When they visit, they show their live pass before paying, and your team applies your offer. The pass has a moving clock, so a screenshot won’t work.') +
+    `<div style="background:#FFFDF8;border:1px solid #E2DDD2;border-radius:12px;padding:14px 16px;margin:16px 0">
+      <p style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#B5401C;margin:0 0 8px">What you sent us</p>
+      <table style="font-size:15px;border-collapse:collapse">${row('Type', business ? 'Local Business' : 'Restaurant')}${app.cuisine ? row(business ? 'Service' : 'Cuisine', esc(app.cuisine)) : ''}${row('Offer you suggested', app.proposed_offer ? esc(app.proposed_offer) : 'We’ll work this out with you')}</table>
+    </div>` +
+    p('Joining is free. There are no fees, commissions or new equipment.'));
+}
 
 async function send(to: string, subject: string, html: string) {
   await mailer.sendMail({ from: `LocalScout <${SMTP_USER}>`, replyTo: REPLY_TO, to, subject, html });
@@ -50,15 +69,11 @@ Deno.serve(async (req) => {
       const email = String(body.email ?? '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({ ok: true }); // nothing to do
       const since = new Date(Date.now() - 15 * 60_000).toISOString();
-      const { data: app } = await admin.from('partner_applications').select('id, restaurant_name, first_name, email')
+      const { data: app } = await admin.from('partner_applications').select('id, kind, restaurant_name, first_name, email, cuisine, proposed_offer')
         .ilike('email', email).is('confirmation_sent_at', null).gte('created_at', since)
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (!app) return reply({ ok: true }); // already sent, too old, or no such application: say nothing either way
-      await send(app.email, `We got your LocalScout application for ${app.restaurant_name}`, layout('Thanks for applying!',
-        p(`Hi ${esc(app.first_name || 'there')},`) +
-        p(`We received your application for <b>${esc(app.restaurant_name)}</b>. Our team reviews every restaurant and usually replies within a few business days.`) +
-        p('If you’re approved, we’ll email you a link to your owner page, where you set your member offer, hours, photo and a 4-digit staff PIN.') +
-        p('Joining is free for restaurants.')));
+      await send(app.email, `We got your LocalScout application for ${app.restaurant_name}`, receivedEmail(app));
       await admin.from('partner_applications').update({ confirmation_sent_at: new Date().toISOString() }).eq('id', app.id);
       return reply({ ok: true });
     }
