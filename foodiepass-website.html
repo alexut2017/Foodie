@@ -1220,7 +1220,7 @@ const SERVICE_OPTIONS = ['Hair Salon', 'Barbershop', 'Nail Salon', 'Spa & Massag
 // Wording that changes with the business type, on the application form and the admin form.
 const KIND_TEXT = {
   restaurant: { label: 'Restaurant', name: 'Restaurant Name', category: 'Cuisine', options: CUISINE_OPTIONS, about: 'Tell Us About Your Restaurant', desc: 'Describe Your Restaurant', offer: '10% Off Food, Every Day', site: 'yourrestaurant.com', noun: 'restaurant' },
-  business: { label: 'Local Business', name: 'Business Name', category: 'Service', options: SERVICE_OPTIONS, about: 'Tell Us About Your Business', desc: 'Describe Your Business', offer: '15% Off Any Service', site: 'yourbusiness.com', noun: 'business' },
+  business: { label: 'Health & Wellness', name: 'Business Name', category: 'Service', options: SERVICE_OPTIONS, about: 'Tell Us About Your Business', desc: 'Describe Your Business', offer: '15% Off Any Service', site: 'yourbusiness.com', noun: 'business' },
 };
 const kindText = (k) => KIND_TEXT[k === 'business' ? 'business' : 'restaurant'];
 // Category options for a business type, keeping a saved value that isn't on the list so editing never loses it.
@@ -1248,7 +1248,7 @@ function vPartners() {
     <div class="card" id="apply" style="scroll-margin-top: 90px">
       ${ui.partnerSent ? `<div class="note ok"><b>Thanks!</b> We have your details and just emailed you a confirmation. We\u2019ll be in touch within two business days and add your ${kindText(ui.partnerSent).noun} to the map.</div>` : `<h3 data-kind-text="p:about">Tell Us About Your Restaurant</h3>
       <form class="stack" id="partnerForm">
-        <label class="f">Business Type<select id="pKind" required><option value="restaurant">Restaurant</option><option value="business">Local Business</option></select><span class="small muted" style="font-weight:400">Local businesses include hair and nail salons, spas, gyms and other health and wellness services.</span></label>
+        <label class="f">Business Type<select id="pKind" required><option value="restaurant">Restaurant</option><option value="business">Health &amp; Wellness</option></select><span class="small muted" style="font-weight:400">Health &amp; Wellness includes hair and nail salons, barbershops, spas, gyms, yoga studios and similar services.</span></label>
         <label class="f"><span data-kind-text="p:name">Restaurant Name</span><input id="pName" required maxlength="120"></label>
         <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
           <label class="f" style="min-width: 0">First Name<input id="pFirst" required maxlength="59" autocomplete="given-name" style="width: 100%; min-width: 0"></label>
@@ -1655,7 +1655,7 @@ async function adminDeleteApp(id) {
 function rerenderAdmin() { const y = window.scrollY; go('admin'); window.scrollTo(0, y); }
 function adminRestaurants() {
   const list = adminState.restaurants.length ? adminState.restaurants.map((r) => `<div class="card" style="flex-direction:row; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
-    <div style="display:grid; gap:4px; min-width:0"><h3>${esc(r.name)}</h3><p class="small muted">${r.kind === 'business' ? 'Local business · ' : ''}${esc(r.status)}${r.offer_text ? ' · ' + esc(r.offer_text) : ''}</p></div>
+    <div style="display:grid; gap:4px; min-width:0"><h3>${esc(r.name)}</h3><p class="small muted">${r.kind === 'business' ? 'Health & Wellness · ' : ''}${esc(r.status)}${r.offer_text ? ' · ' + esc(r.offer_text) : ''}</p></div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center"><button class="btn sm" data-act="adminEdit" data-id="${esc(r.id)}">Edit</button></div>
   </div>`).join('') : '<div class="card"><h3>No listings yet</h3><p>Add one here, or create a listing from an application.</p></div>';
   return `<div class="grid" style="gap:12px">${list}</div>`;
@@ -1668,7 +1668,7 @@ function adminForm() {
     ${adminState.msg ? `<div class="note" role="alert" style="background:#FCE7DF; color:#8F3215">${esc(adminState.msg)}</div>` : ''}
     <form class="stack" id="adminForm" novalidate>
       <p class="eyebrow" style="margin-top:6px">From The Application</p>
-      <label class="f">Business Type<select id="aKind">${opt('restaurant', 'Restaurant', r.kind)}${opt('business', 'Local Business', r.kind)}</select></label>
+      <label class="f">Business Type<select id="aKind">${opt('restaurant', 'Restaurant', r.kind)}${opt('business', 'Health & Wellness', r.kind)}</select></label>
       <label class="f"><span data-kind-text="a:name">${kindText(r.kind).name}</span><input id="aName" maxlength="120" value="${esc(r.name)}"></label>
       <p class="small muted" style="margin-bottom:-6px">Contact person (private, never shown on the site)</p>
       <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px">
@@ -1987,7 +1987,7 @@ async function submitPartner() {
   // Newest form of the call first. If the database doesn't know a field yet (PGRST202), the next try leaves the newest
   // fields out and keeps what they said in the description, so nothing the applicant typed is lost.
   const withNotes = (...lines) => { const l = lines.filter(Boolean); return base.p_description + (l.length ? '\n\n' + l.join('\n') : ''); };
-  const photoNote = photo.url && 'Photo: ' + photo.url, kindNote = kind === 'business' && 'Business type: Local business';
+  const photoNote = photo.url && 'Photo: ' + photo.url, kindNote = kind === 'business' && 'Business type: Health & Wellness';
   const olderNotes = [latest.p_public_phone && 'Public phone: ' + latest.p_public_phone, latest.p_hours && 'Hours: ' + latest.p_hours];
   const attempts = [
     { ...base, ...fields, ...latest, p_kind: kind, p_photo_url: photo.url },

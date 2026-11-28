@@ -48,7 +48,7 @@ export function receivedEmail(app: Application) {
     p('<b>3. Members start visiting.</b> LocalScout members find you in Explore. When they visit, they show their live pass before paying, and your team applies your offer. The pass has a moving clock, so a screenshot won’t work.') +
     `<div style="background:#FFFDF8;border:1px solid #E2DDD2;border-radius:12px;padding:14px 16px;margin:16px 0">
       <p style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#B5401C;margin:0 0 8px">What you sent us</p>
-      <table style="font-size:15px;border-collapse:collapse">${row('Type', business ? 'Local Business' : 'Restaurant')}${app.cuisine ? row(business ? 'Service' : 'Cuisine', esc(app.cuisine)) : ''}${row('Offer you suggested', app.proposed_offer ? esc(app.proposed_offer) : 'We’ll work this out with you')}</table>
+      <table style="font-size:15px;border-collapse:collapse">${row('Type', business ? 'Health &amp; Wellness' : 'Restaurant')}${app.cuisine ? row(business ? 'Service' : 'Cuisine', esc(app.cuisine)) : ''}${row('Offer you suggested', app.proposed_offer ? esc(app.proposed_offer) : 'We’ll work this out with you')}</table>
     </div>` +
     p('Joining is free. There are no fees, commissions or new equipment.'));
 }
