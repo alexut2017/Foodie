@@ -197,6 +197,7 @@ select.inp { width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 12
 .map-note { position: absolute; left: 12px; bottom: 12px; z-index: 500; background: rgba(23,42,42,0.88); color: var(--linen); font-size: 13px; padding: 6px 12px; border-radius: 999px; }
 .pin { width: 22px; height: 22px; border-radius: 50%; background: var(--chili); border: 3px solid var(--card); box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
 .pin.fp { border-color: var(--mustard); }
+.pin.biz { background: #4C9A6A; } /* health and wellness businesses */
 .pin.hot { transform: scale(1.35); background: var(--bayou); }
 .filters-toggle { display: none; }
 
@@ -269,9 +270,9 @@ footer a:hover { color: var(--linen); text-decoration: underline; }
   .mapbox { position: relative; top: 0; height: 340px; min-height: 0; order: -1; }
   .filters-toggle { display: inline-flex; }
   .panel { flex-direction: column; align-items: stretch; }
-  .panel .filter { flex: none; }
-  .panel h3 { min-width: 76px; }
-  .panel .seg button { padding: 8px 12px; }
+  .panel .filter { flex: none; flex-direction: column; align-items: stretch; gap: 6px; } /* label above its control on phones */
+  .panel .seg { display: flex; flex-wrap: wrap; }
+  .panel .seg button { flex: 1 1 auto; padding: 8px 10px; }
   .panel.collapsed { display: none; }
   .insider { padding: 28px 22px; }
   /* Phones get the app layout: logo and Sign In / Join up top, tab bar along the bottom (the top nav links move there and into the footer). */
@@ -307,8 +308,8 @@ footer a:hover { color: var(--linen); text-decoration: underline; }
     <nav class="nav" aria-label="Main">
       <a href="#home" data-go="home">Home</a>
       <a href="#how" data-go="how">How It Works</a>
-      <a href="#restaurants" data-go="restaurants">Restaurants</a>
-      <a href="#partners" data-go="partners">For Restaurants</a>
+      <a href="#restaurants" data-go="restaurants">Explore</a>
+      <a href="#partners" data-go="partners">For Businesses</a>
       <a href="#faq" data-go="faq">FAQ</a>
     </nav>
     <div class="hdr-cta">
@@ -338,14 +339,14 @@ footer a:hover { color: var(--linen); text-decoration: underline; }
         <ul>
           <li><a href="#join" data-go="join">Become A Member</a></li>
           <li><a href="#how" data-go="how">How It Works</a></li>
-          <li><a href="#restaurants" data-go="restaurants">Find Restaurants</a></li>
+          <li><a href="#restaurants" data-go="restaurants">Explore Partners</a></li>
           <li><a href="#pass" data-go="pass">My Pass</a></li>
         </ul>
       </div>
       <div>
         <h4>Partners</h4>
         <ul>
-          <li><a href="#partners" data-go="partners">Become A Restaurant Partner</a></li>
+          <li><a href="#partners" data-go="partners">Become A Partner</a></li>
         </ul>
       </div>
       <div>
@@ -369,9 +370,9 @@ footer a:hover { color: var(--linen); text-decoration: underline; }
 <!-- Phone tab bar (shown under 760px wide): the same pages as the top nav, laid out like an app. -->
 <nav class="tabbar" aria-label="App">
   <a href="#home" data-go="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
-  <a href="#restaurants" data-go="restaurants"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2 6 0 8v10"/></svg>Restaurants</a>
+  <a href="#restaurants" data-go="restaurants"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explore</a>
   <a href="#pass" data-go="pass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h18v10H3zM3 11h18M7 15h4"/></svg>My Pass</a>
-  <a href="#partners" data-go="partners"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9zM5 13v8h14v-8M10 21v-5h4v5"/></svg>For Restaurants</a>
+  <a href="#partners" data-go="partners"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9zM5 13v8h14v-8M10 21v-5h4v5"/></svg>For Businesses</a>
 </nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
@@ -386,22 +387,20 @@ document.querySelectorAll('[data-logo]').forEach((el) => { el.innerHTML = mark(e
 
 // ---------- Data: restaurants live in Supabase; the admin panel adds them ----------
 let RESTAURANTS = [];
-let CUISINES = [];
 const directory = { loaded: false, error: false };
 const NEW_DAYS = 30;
 function restaurantFromRow(r, i) {
   const listed = Date.parse(r.listed_at || '') || 0;
-  return { id: r.id, name: r.name, place: [r.city, r.state].filter(Boolean).join(', '), cuisine: r.cuisine, desc: r.description, offer: r.offer_text, dineIn: r.dine_in, pickup: r.pickup, isNew: Date.now() - listed < NEW_DAYS * 86400000, founding: !!r.founding_until && Date.parse(r.founding_until) > Date.now(), lat: r.lat, lng: r.lng, address: r.address, hours: r.hours, phone: r.phone, website: r.website_url, featured: r.featured, photo: /^https?:\/\//i.test(r.photo_url || '') ? r.photo_url : null, order: i };
+  return { id: r.id, kind: r.kind === 'business' ? 'business' : 'restaurant', name: r.name, place: [r.city, r.state].filter(Boolean).join(', '), cuisine: r.cuisine, desc: r.description, offer: r.offer_text, dineIn: r.dine_in, pickup: r.pickup, isNew: Date.now() - listed < NEW_DAYS * 86400000, founding: !!r.founding_until && Date.parse(r.founding_until) > Date.now(), lat: r.lat, lng: r.lng, address: r.address, hours: r.hours, phone: r.phone, website: r.website_url, featured: r.featured, photo: /^https?:\/\//i.test(r.photo_url || '') ? r.photo_url : null, order: i };
 }
 async function loadDirectory() {
   directory.error = false;
   if (sb) {
     try {
-      // Restaurants only for now: local businesses (kind = 'business') join the member directory with the Explore tab.
-      const r = await sb.from('restaurants').select('id, name, description, cuisine, city, state, address, hours, phone, website_url, lat, lng, dine_in, pickup, offer_text, founding_until, listed_at, featured, photo_url').eq('status', 'active').eq('kind', 'restaurant').order('name');
+      // Restaurants and local businesses (kind = 'business'; their service is in the cuisine column).
+      const r = await sb.from('restaurants').select('id, kind, name, description, cuisine, city, state, address, hours, phone, website_url, lat, lng, dine_in, pickup, offer_text, founding_until, listed_at, featured, photo_url').eq('status', 'active').order('name');
       if (r.error) throw r.error;
       RESTAURANTS = r.data.map(restaurantFromRow);
-      CUISINES = [...new Set(RESTAURANTS.map((x) => x.cuisine).filter(Boolean))].sort();
     } catch (e) { directory.error = true; console.warn('LocalScout: restaurants not loaded', e); }
   }
   directory.loaded = true;
@@ -410,7 +409,7 @@ async function loadDirectory() {
 
 // ---------- State ----------
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('fp-' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('fp-' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } } };
-const ui = { cuisine: '', sort: 'new', mode: 'dine', q: '', hl: null, plan: 'member', filtersOpen: false, joined: false };
+const ui = { type: 'all', cuisine: '', sort: 'new', mode: 'dine', q: '', hl: null, plan: 'member', filtersOpen: false, joined: false };
 // ---------- Accounts: Supabase Auth (email one-time code, optional Google/Facebook/Apple) ----------
 // Fill these in from your Supabase project (Project Settings > API). The anon/publishable key is safe in a
 // browser. Never put the service-role key or any provider secret here.
@@ -857,6 +856,7 @@ const I = {
   star: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg>',
   spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>',
   fork: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 3v7M11 3v7M14 3v7M8 10h6M11 10v11"/></svg>',
+  leaf: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19c3-4 6-7 10-9"/></svg>',
 };
 
 // ---------- Pages ----------
@@ -874,14 +874,16 @@ const COLLAGE = [1, 2, 3, 4, 5, 6].map((n) => `https://mroiimqqklitidpzaqnk.supa
 
 // One restaurant tile, used on the Restaurants page and in the home page's Featured Restaurants (which adds the photo).
 // Kept short on purpose: the description and Dine-in / Pickup are in the View Restaurant window.
+// Restaurants show a fork, health and wellness businesses a leaf.
+const kindIcon = (r) => (r.kind === 'business' ? I.leaf : I.fork);
 function restaurantCard(r, withPhoto) {
   const flags = r.isNew || r.founding ? `<div class="badges">${r.isNew ? `<span class="badge new">${I.star}New</span>` : ''}${r.founding ? `<span class="badge fp">${I.star}Founding partner</span>` : ''}</div>` : '';
   return `<article class="rc${withPhoto ? ' rc-feature' : ''}${ui.hl === r.id ? ' hl' : ''}" data-rid="${r.id}">
-    ${withPhoto ? `<div class="rc-photo">${r.photo ? `<img src="${esc(r.photo)}" alt="${esc(r.name)}" loading="lazy">` : I.fork}</div>` : ''}
+    ${withPhoto ? `<div class="rc-photo">${r.photo ? `<img src="${esc(r.photo)}" alt="${esc(r.name)}" loading="lazy">` : kindIcon(r)}</div>` : ''}
     <div class="rc-top"><div class="rc-name"><h3>${esc(r.name)}</h3>${flags}</div></div>
-    <div class="meta">${r.cuisine ? `<span>${I.fork}${esc(r.cuisine)}</span>` : ''}${r.place ? `<span>${I.pin}${esc(r.place)}</span>` : ''}</div>
+    <div class="meta">${r.cuisine ? `<span>${kindIcon(r)}${esc(r.cuisine)}</span>` : ''}${r.place ? `<span>${I.pin}${esc(r.place)}</span>` : ''}</div>
     <span class="offer">${I.spark}${esc(r.offer)}</span>
-    <button class="btn sm dark" data-open="${r.id}" style="align-self: flex-start">View Restaurant</button>
+    <button class="btn sm dark" data-open="${r.id}" style="align-self: flex-start">${r.kind === 'business' ? 'View Business' : 'View Restaurant'}</button>
   </article>`;
 }
 
@@ -965,40 +967,57 @@ function vHow() {
   </div></section>`;
 }
 
+// Explore filters. Type: all, restaurant (Food) or business (Health & Wellness). Dine-In / Pickup only apply to Food,
+// and the Cuisine list becomes Service for Health & Wellness ("Cuisine Or Service" with both groups for All).
+const TYPE_FILTERS = [['all', 'All'], ['restaurant', 'Food'], ['business', 'Health & Wellness']];
+const categoriesFor = (type) => [...new Set(RESTAURANTS.filter((r) => type === 'all' || r.kind === type).map((r) => r.cuisine).filter(Boolean))].sort();
+function categorySelect() {
+  const opt = (c) => `<option${c === ui.cuisine ? ' selected' : ''}>${esc(c)}</option>`;
+  const label = ui.type === 'business' ? 'Service' : ui.type === 'restaurant' ? 'Cuisine' : 'Cuisine Or Service';
+  const all = ui.type === 'business' ? 'All services' : ui.type === 'restaurant' ? 'All cuisines' : 'All cuisines and services';
+  const food = categoriesFor('restaurant'), wellness = categoriesFor('business');
+  const options = ui.type !== 'all' ? categoriesFor(ui.type).map(opt).join('')
+    : wellness.length ? `<optgroup label="Food">${food.map(opt).join('')}</optgroup><optgroup label="Health & Wellness">${wellness.map(opt).join('')}</optgroup>` : food.map(opt).join('');
+  return `<div class="filter"><h3><label for="cuisineSel">${label}</label></h3><select id="cuisineSel" class="inp"><option value="">${all}</option>${options}</select></div>`;
+}
+const placesWord = (n) => (ui.type === 'business' ? (n === 1 ? 'business' : 'businesses') : ui.type === 'restaurant' ? (n === 1 ? 'restaurant' : 'restaurants') : (n === 1 ? 'place' : 'places'));
+const resultsLine = (n) => `<b class="tabular">${n}</b> ${placesWord(n)} ${ui.here ? 'near you' : 'found'}`;
+const filtersChanged = () => !!(ui.cuisine || ui.q || ui.type !== 'all' || ui.mode !== 'dine');
 function vRestaurants() {
   const n = filtered().length;
   return `
   <section class="hero on-dark finder-hero page-banner"><div class="wrap" style="position: relative; z-index: 1">
-    <p class="eyebrow">Partner restaurants</p>
-    <h1 style="margin-top:10px">Find a LocalScout restaurant</h1>
+    <p class="eyebrow">Explore</p>
+    <h1 style="margin-top:10px">Find a LocalScout partner</h1>
     <form class="searchbar" id="searchForm" role="search">
-      <label for="q" style="position:absolute; left:-9999px">Search restaurants</label>
-      <input id="q" value="${esc(ui.q)}" placeholder="Search by name or cuisine" autocomplete="off">
+      <label for="q" style="position:absolute; left:-9999px">Search partners</label>
+      <input id="q" value="${esc(ui.q)}" placeholder="Search by name, cuisine or service" autocomplete="off">
       <button class="btn pri" type="submit">Search</button>
       <button class="btn ghost-light" type="button" data-act="locate">${I.pin} Use My Location</button>
       <button class="btn ghost-light filters-toggle" type="button" data-act="toggleFilters">Filters</button>
     </form>
     <aside class="panel${ui.filtersOpen ? '' : ' collapsed'}" aria-label="Filters">
-      <div class="filter fit"><h3>Service</h3><div class="seg" role="group" aria-label="Service type"><button class="${ui.mode === 'dine' ? 'on' : ''}" data-mode="dine" aria-pressed="${ui.mode === 'dine'}">Dine-In</button><button class="${ui.mode === 'pickup' ? 'on' : ''}" data-mode="pickup" aria-pressed="${ui.mode === 'pickup'}">Pickup</button></div></div>
-      <div class="filter"><h3><label for="cuisineSel">Cuisine</label></h3><select id="cuisineSel" class="inp"><option value="">All cuisines</option>${CUISINES.map((c) => `<option${c === ui.cuisine ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="filter fit"><h3>Type</h3><div class="seg" role="group" aria-label="Type of partner">${TYPE_FILTERS.map(([v, l]) => `<button class="${ui.type === v ? 'on' : ''}" data-kind-filter="${v}" aria-pressed="${ui.type === v}">${l}</button>`).join('')}</div></div>
+      ${ui.type === 'restaurant' ? `<div class="filter fit"><h3>Service</h3><div class="seg" role="group" aria-label="Service type"><button class="${ui.mode === 'dine' ? 'on' : ''}" data-mode="dine" aria-pressed="${ui.mode === 'dine'}">Dine-In</button><button class="${ui.mode === 'pickup' ? 'on' : ''}" data-mode="pickup" aria-pressed="${ui.mode === 'pickup'}">Pickup</button></div></div>` : ''}
+      ${categorySelect()}
       <div class="filter"><h3><label for="sortSel">Sort by</label></h3><select id="sortSel" class="inp"><option value="new"${ui.sort === 'new' ? ' selected' : ''}>New first</option><option value="az"${ui.sort === 'az' ? ' selected' : ''}>Alphabetical</option><option value="near"${ui.sort === 'near' ? ' selected' : ''}>Nearest${ui.here ? '' : ' (use my location)'}</option></select></div>
       <button class="btn sm" data-act="clear">Clear Filters</button>
     </aside>
   </div></section>
   <div class="wrap finder">
     <div>
-      <div class="results-head"><p><b class="tabular">${n}</b> restaurant${n === 1 ? '' : 's'} ${ui.here ? 'near you' : 'found'}</p>${(ui.cuisine || ui.q || ui.mode !== 'dine') ? '<button class="btn sm" data-act="clear">Reset Filters</button>' : ''}</div>
+      <div class="results-head"><p>${resultsLine(n)}</p>${filtersChanged() ? '<button class="btn sm" data-act="clear">Reset Filters</button>' : ''}</div>
       <div class="list" id="list">${renderList()}</div>
     </div>
-    <div class="mapbox"><div id="map" role="region" aria-label="Map of partner restaurants"></div><p class="map-note" id="mapNote" hidden>Simplified map \u00B7 open the full site for street maps</p></div>
+    <div class="mapbox"><div id="map" role="region" aria-label="Map of LocalScout partners"></div><p class="map-note" id="mapNote" hidden>Simplified map \u00B7 open the full site for street maps</p></div>
   </div>`;
 }
 
 function renderList() {
   const items = filtered();
-  if (!directory.loaded) return '<div class="card"><p>Loading restaurants…</p></div>';
-  if (directory.error) return '<div class="card"><h3>We couldn’t load the restaurants</h3><p>Check your connection and refresh this page.</p></div>';
-  if (!RESTAURANTS.length) return '<div class="card"><h3>Partners are being added now</h3><p>Our first restaurants will appear here soon. <a href="#partners" data-go="partners">Own a restaurant? Join free.</a></p></div>';
+  if (!directory.loaded) return '<div class="card"><p>Loading partners…</p></div>';
+  if (directory.error) return '<div class="card"><h3>We couldn’t load the partners</h3><p>Check your connection and refresh this page.</p></div>';
+  if (!RESTAURANTS.length) return '<div class="card"><h3>Partners are being added now</h3><p>Our first partners will appear here soon. <a href="#partners" data-go="partners">Own a business? Join free.</a></p></div>';
   if (!items.length) {
     return `<div class="card"><h3>No results</h3><p>Try another search or clear your filters.</p><button class="btn sm" data-act="clear" style="align-self:flex-start">Clear Filters</button></div>`;
   }
@@ -1007,7 +1026,8 @@ function renderList() {
 
 function filtered() {
   let items = RESTAURANTS.slice();
-  items = items.filter((r) => (ui.mode === 'pickup' ? r.pickup : r.dineIn));
+  if (ui.type !== 'all') items = items.filter((r) => r.kind === ui.type);
+  if (ui.type === 'restaurant') items = items.filter((r) => (ui.mode === 'pickup' ? r.pickup : r.dineIn));
   if (ui.cuisine) items = items.filter((r) => r.cuisine === ui.cuisine);
   if (ui.q) { const q = ui.q.toLowerCase(); items = items.filter((r) => (r.name + ' ' + r.cuisine + ' ' + r.desc + ' ' + r.place + ' ' + (r.address || '')).toLowerCase().includes(q)); }
   if (ui.sort === 'az') items.sort((a, b) => a.name.localeCompare(b.name));
@@ -1072,7 +1092,7 @@ function customerShell(active, body) {
     <nav class="admin-side" aria-label="My account">
       ${CUSTOMER_TABS.map(item).join('')}
       <hr>
-      <a class="side-item" href="#restaurants" data-go="restaurants">Restaurants</a>
+      <a class="side-item" href="#restaurants" data-go="restaurants">Explore</a>
       <a class="side-item" href="#faq" data-go="faq">Help</a>
       <button class="side-item" data-act="signout">Sign Out</button>
     </nav>
@@ -2253,7 +2273,7 @@ function drawPins(fit) {
   layer = L.layerGroup().addTo(map); markers = {};
   const items = filtered();
   items.forEach((r) => {
-    const m = L.marker([r.lat, r.lng], { title: r.name, keyboard: true, icon: L.divIcon({ className: '', html: `<div class="pin${r.founding ? ' fp' : ''}${ui.hl === r.id ? ' hot' : ''}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] }) });
+    const m = L.marker([r.lat, r.lng], { title: r.name, keyboard: true, icon: L.divIcon({ className: '', html: `<div class="pin${r.kind === 'business' ? ' biz' : ''}${r.founding ? ' fp' : ''}${ui.hl === r.id ? ' hot' : ''}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] }) });
     m.bindTooltip(`<b>${esc(r.name)}</b><br>${esc(r.offer)}`, { direction: 'top', offset: [0, -10] });
     m.on('click', () => openDrawer(r.id));
     m.addTo(layer); markers[r.id] = m;
@@ -2270,7 +2290,7 @@ function refreshResults(fit) {
   const list = document.getElementById('list');
   if (list) list.innerHTML = renderList();
   const head = document.querySelector('.results-head p');
-  if (head) { const n = filtered().length; head.innerHTML = `<b class="tabular">${n}</b> restaurant${n === 1 ? '' : 's'} ${ui.here ? 'near you' : 'found'}`; }
+  if (head) head.innerHTML = resultsLine(filtered().length);
   drawPins(fit);
 }
 
@@ -2285,7 +2305,7 @@ function openDrawer(id) {
     <p style="font-size:19px; color: var(--ink-2)">${esc(r.desc)}</p>
     ${r.hours ? `<div class="small muted" aria-label="Hours">${r.hours.split(' · ').map((line) => `<p>${esc(line)}</p>`).join('')}</div>` : ''}
     ${r.phone || /^https?:\/\//i.test(r.website || '') ? `<p class="small">${r.phone ? `<a href="tel:${esc(r.phone.replace(/[^\d+]/g, ''))}">${esc(formatPhone(r.phone) || r.phone)}</a>` : ''}${r.phone && r.website ? ' · ' : ''}${/^https?:\/\//i.test(r.website || '') ? `<a href="${esc(r.website)}" target="_blank" rel="noopener noreferrer">Website</a>` : ''}</p>` : ''}
-    <div class="card" style="gap:8px"><p class="eyebrow">Member offer</p><p style="font-family: var(--f-display); font-weight:800; font-size:30px; line-height:1.1">${esc(r.offer)}</p><p class="small muted">Show your live pass before you pay. Alcohol excluded. Not combined with other offers.</p></div>
+    <div class="card" style="gap:8px"><p class="eyebrow">Member offer</p><p style="font-family: var(--f-display); font-weight:800; font-size:30px; line-height:1.1">${esc(r.offer)}</p><p class="small muted">${r.kind === 'business' ? 'Show your live pass before you pay.' : 'Show your live pass before you pay. Alcohol excluded. Not combined with other offers.'}</p></div>
     <div class="badges">${r.isNew ? `<span class="badge new">${I.star}New</span>` : ''}${r.founding ? `<span class="badge fp">${I.star}Founding partner</span>` : ''}${r.dineIn ? `<span class="badge">${I.dine}Dine-in</span>` : ''}${r.pickup ? `<span class="badge">${I.pickup}Pickup</span>` : ''}</div>
     <div style="display:flex; gap:10px; flex-wrap:wrap">${!member ? '<a class="btn pri" href="#join" data-go="join">Join To Use This Offer</a>' : isPaid() ? '<a class="btn pri" href="#pass" data-go="pass">Show My Pass</a>' : '<a class="btn pri" href="#pass" data-go="pass">Activate My Pass</a>'}<button class="btn" data-act="closeDrawer">Back To Results</button></div>
   </div></div>`;
@@ -2298,6 +2318,7 @@ function closeDrawer() { $('#drawerRoot').innerHTML = ''; }
 const VIEWS = { home: vHome, how: vHow, restaurants: vRestaurants, join: vJoin, pass: vPass, partners: vPartners, faq: vFaq, conduct: vConduct, terms: vTerms, privacy: vPrivacy, admin: vAdmin, owner: vOwner, 'staff-guide': vStaffGuide };
 let view = 'home', clockTimer = null;
 function go(name, anchor) {
+  if (name === 'explore') name = 'restaurants'; // #explore is the member-facing name for the finder
   view = VIEWS[name] ? name : 'home';
   if (view === 'join' && anchor === 'checkout') ui.joinOpen = true; // sign-up shows only after a plan is picked
   if (map) { map.remove(); map = null; }
@@ -2331,6 +2352,8 @@ document.addEventListener('click', (e) => {
   if (d.act === 'closeDrawer') { if (t.classList.contains('scrim') && e.target !== t) return; e.preventDefault(); return closeDrawer(); }
   if (d.go) { e.preventDefault(); closeDrawer(); if (d.plan) { ui.plan = d.plan; ui.joined = false; } return go(d.go, d.anchor || (d.go === 'join' && d.plan ? 'checkout' : null)); }
   if (d.open) return openDrawer(d.open);
+  // Type filter: redraws the panel, since the Service and Cuisine / Service filters depend on it.
+  if (d.kindFilter) { ui.type = d.kindFilter; if (ui.cuisine && !categoriesFor(ui.type).includes(ui.cuisine)) ui.cuisine = ''; const y = window.scrollY; go('restaurants'); window.scrollTo(0, y); return; }
   if (d.mode) { ui.mode = d.mode; document.querySelectorAll('[data-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.mode === ui.mode); b.setAttribute('aria-pressed', b.dataset.mode === ui.mode); }); return refreshResults(true); }
   if (d.planPick) { ui.plan = d.planPick; ui.joined = false; go('join', 'checkout'); return; }
   switch (d.act) {
@@ -2368,7 +2391,7 @@ document.addEventListener('click', (e) => {
     case 'adminAppStatus': return adminAppStatus(d.id, d.status);
     case 'adminGeocode': return adminGeocode();
     case 'adminPhotoRemove': return adminPhotoRemove();
-    case 'clear': ui.cuisine = ''; ui.q = ''; ui.mode = 'dine'; ui.sort = 'new'; return go('restaurants');
+    case 'clear': ui.type = 'all'; ui.cuisine = ''; ui.q = ''; ui.mode = 'dine'; ui.sort = 'new'; return go('restaurants');
     case 'toggleFilters': ui.filtersOpen = !ui.filtersOpen; document.querySelector('.panel').classList.toggle('collapsed', !ui.filtersOpen); return;
     case 'locate':
       if (!navigator.geolocation) return toast('Location isn\u2019t available here. Search by name or cuisine instead.');
@@ -2458,7 +2481,7 @@ const start = (location.hash || '').replace('#', '');
 // A referral link (?ref=GS-XXXXXX, from the website or the apps) opens the membership Join form straight away.
 const fromReferral = /^GS-[0-9A-F]{6}$/i.test(new URLSearchParams(location.search).get('ref') || '');
 if (fromReferral && !start) { ui.plan = 'member'; go('join', 'checkout'); }
-else go(VIEWS[start] ? start : 'home');
+else go(VIEWS[start] || start === 'explore' ? start : 'home');
 loadDirectory();
 
 if (AUTH_LIVE) {
