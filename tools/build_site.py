@@ -18,6 +18,13 @@ HEAD = '''<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="LocalScout: one $30 yearly pass for deals at independent restaurants. Restaurants join free.">
 <meta name="theme-color" content="#172A2A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="LocalScout">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 '''
 
 
@@ -70,7 +77,7 @@ def main():
     with open(os.path.join(DEPLOY, 'index.html'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(page)
     with zipfile.ZipFile(os.path.join(ROOT, 'foodiepass-netlify.zip'), 'w', zipfile.ZIP_DEFLATED) as z:
-        for name in ('index.html', '_headers'):
+        for name in ('index.html', '_headers', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'app/index.html'):
             p = os.path.join(DEPLOY, name)
             if os.path.exists(p):
                 z.write(p, name)

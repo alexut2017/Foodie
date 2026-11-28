@@ -274,9 +274,22 @@ footer a:hover { color: var(--linen); text-decoration: underline; }
   .panel .seg button { padding: 8px 12px; }
   .panel.collapsed { display: none; }
   .insider { padding: 28px 22px; }
-  .nav { order: 3; flex-basis: 100%; overflow-x: auto; flex-wrap: nowrap; }
-  .nav a { white-space: nowrap; }
+  /* Phones get the app layout: logo and Sign In / Join up top, tab bar along the bottom (the top nav links move there and into the footer). */
+  .nav { display: none; }
+  .hdr-in { justify-content: space-between; flex-wrap: nowrap; gap: 8px; padding-inline: 16px; }
+  .hdr .logo { font-size: 20px; gap: 8px; min-width: 0; }
+  .hdr .logo svg { width: 32px; height: 32px; }
+  .hdr-cta { flex-shrink: 0; gap: 6px; }
+  .hdr-cta .btn.sm { padding: 6px 12px; font-size: 14px; }
+  body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
+.tabbar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1500; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--card); border-top: 1px solid var(--line); padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px)); }
+.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; color: var(--muted); font-size: 12px; font-weight: 700; text-decoration: none; text-align: center; line-height: 1.15; }
+.tabbar a.on { color: var(--brick); }
+.tabbar svg { width: 24px; height: 24px; }
+@media (max-width: 760px) { .tabbar { display: grid; } }
+@media (display-mode: standalone) { footer { padding-bottom: 24px; } }
 
 /* Leaflet 1.9.4 core CSS (inlined; image-based rules removed) */
 .leaflet-image-layer,.leaflet-layer,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-pane,.leaflet-pane>canvas,.leaflet-pane>svg,.leaflet-tile,.leaflet-tile-container,.leaflet-zoom-box{position:absolute;left:0;top:0}.leaflet-container{overflow:hidden}.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile{-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-user-drag:none}.leaflet-tile::selection{background:0 0}.leaflet-marker-icon,.leaflet-marker-shadow{display:block}.leaflet-container .leaflet-overlay-pane svg{max-width:none!important;max-height:none!important}.leaflet-container .leaflet-marker-pane img,.leaflet-container .leaflet-shadow-pane img,.leaflet-container .leaflet-tile,.leaflet-container .leaflet-tile-pane img,.leaflet-container img.leaflet-image-layer{max-width:none!important;max-height:none!important;width:auto;padding:0}.leaflet-container.leaflet-touch-zoom{touch-action:pan-x pan-y}.leaflet-container.leaflet-touch-drag{touch-action:pinch-zoom}.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom{touch-action:none}.leaflet-container{-webkit-tap-highlight-color:transparent}.leaflet-tile{filter:inherit;visibility:hidden}.leaflet-tile-loaded{visibility:inherit}.leaflet-zoom-box{width:0;height:0;box-sizing:border-box;z-index:800}.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}.leaflet-shadow-pane{z-index:500}.leaflet-marker-pane{z-index:600}.leaflet-tooltip-pane{z-index:650}.leaflet-popup-pane{z-index:700}.leaflet-map-pane canvas{z-index:100}.leaflet-map-pane svg{z-index:200}.leaflet-control{position:relative;z-index:800;pointer-events:auto}.leaflet-bottom,.leaflet-top{position:absolute;z-index:1000;pointer-events:none}.leaflet-top{top:0}.leaflet-right{right:0}.leaflet-bottom{bottom:0}.leaflet-left{left:0}.leaflet-control{float:left;clear:both}.leaflet-right .leaflet-control{float:right}.leaflet-top .leaflet-control{margin-top:10px}.leaflet-bottom .leaflet-control{margin-bottom:10px}.leaflet-left .leaflet-control{margin-left:10px}.leaflet-right .leaflet-control{margin-right:10px}.leaflet-zoom-animated{transform-origin:0 0}svg.leaflet-zoom-animated{will-change:transform}.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}.leaflet-pan-anim .leaflet-tile,.leaflet-zoom-anim .leaflet-tile{transition:none}.leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}.leaflet-interactive{cursor:pointer}.leaflet-grab{cursor:grab}.leaflet-dragging .leaflet-grab,.leaflet-dragging .leaflet-grab .leaflet-interactive{cursor:grabbing}.leaflet-image-layer,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-pane>svg path,.leaflet-tile-container{pointer-events:none}.leaflet-image-layer.leaflet-interactive,.leaflet-marker-icon.leaflet-interactive,.leaflet-pane>svg path.leaflet-interactive{pointer-events:auto}.leaflet-container{background:#EDE8DE;outline-offset:1px;font-family:var(--f-body)}.leaflet-bar{box-shadow:0 1px 5px rgba(0,0,0,.35);border-radius:10px}.leaflet-bar a{background-color:#FFFDF8;border-bottom:1px solid #E2DDD2;width:36px;height:36px;line-height:36px;display:block;text-align:center;text-decoration:none;color:#172A2A;font-weight:700}.leaflet-bar a:first-child{border-top-left-radius:10px;border-top-right-radius:10px}.leaflet-bar a:last-child{border-bottom-left-radius:10px;border-bottom-right-radius:10px;border-bottom:none}.leaflet-bar a:hover{background-color:#EDE8DE}.leaflet-control-zoom-in,.leaflet-control-zoom-out{font:bold 20px 'DM Sans',Arial,sans-serif}.leaflet-container .leaflet-control-attribution{background:rgba(255,253,248,.85);margin:0;font-size:11px}.leaflet-control-attribution{padding:0 5px;color:#4A5857}.leaflet-control-attribution a{color:#4A5857}.leaflet-tooltip{position:absolute;padding:4px 8px;background-color:#FFFDF8;border:1px solid #E2DDD2;border-radius:8px;color:#172A2A;white-space:nowrap;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.2)}.leaflet-tooltip-top:before,.leaflet-tooltip-bottom:before,.leaflet-tooltip-left:before,.leaflet-tooltip-right:before{position:absolute;pointer-events:none;border:6px solid transparent;background:0 0;content:""}
@@ -353,6 +366,13 @@ footer a:hover { color: var(--linen); text-decoration: underline; }
 
 <div class="toast" id="toast" hidden></div>
 <div id="drawerRoot"></div>
+<!-- Phone tab bar (shown under 760px wide): the same pages as the top nav, laid out like an app. -->
+<nav class="tabbar" aria-label="App">
+  <a href="#home" data-go="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="#restaurants" data-go="restaurants"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2 6 0 8v10"/></svg>Restaurants</a>
+  <a href="#pass" data-go="pass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h18v10H3zM3 11h18M7 15h4"/></svg>My Pass</a>
+  <a href="#partners" data-go="partners"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9zM5 13v8h14v-8M10 21v-5h4v5"/></svg>For Restaurants</a>
+</nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -2215,7 +2235,7 @@ function go(name, anchor) {
   if (map) { map.remove(); map = null; }
   if (adminMap) { adminMap.remove(); adminMap = null; }
   $('#app').innerHTML = VIEWS[view]();
-  document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('on', a.dataset.go === view));
+  document.querySelectorAll('.nav a, .tabbar a').forEach((a) => a.classList.toggle('on', a.dataset.go === view || (a.dataset.go === 'pass' && view === 'join')));
   refreshChrome();
   if (location.hash !== '#' + view) { try { history.replaceState(null, '', '#' + view); } catch (e) { /* ignore */ } }
   if (view === 'restaurants') setTimeout(mountMap, 0);
