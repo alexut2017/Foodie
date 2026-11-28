@@ -1,0 +1,6 @@
+/* Parked 2026-11-28 from foodiepass-website.html: styles for the owner page, the visit PIN and the printable staff guide. Paste back above </style>. */
+.ow-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ow-stats .k{font-size:13px;color:#5C6968}.ow-stats .v{font-size:28px;font-weight:800}
+.ow-chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;height:150px}
+.ow-bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}.ow-bar span{display:block;width:100%;background:#E2552B;border-radius:6px 6px 0 0}.ow-bar small{font-size:10px;color:#5C6968;white-space:nowrap}.ow-bar b{font-size:11px}
+.sg-steps{display:grid;gap:12px;padding-left:22px;font-size:18px;line-height:1.5}.sg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+@media print{body>:not(#app){display:none!important}.no-print{display:none!important}.staff-guide{padding:0!important}.staff-guide .card{border:0!important;box-shadow:none!important}body{background:#fff!important}}
