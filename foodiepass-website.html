@@ -1268,7 +1268,7 @@ function vPartners() {
         <label class="f">Website<input id="pWebsite" maxlength="300" inputmode="url" autocomplete="url" placeholder="yourrestaurant.com"></label>
         ${hoursEditor('p', ui.partnerHours)}
         <label class="f"><span data-kind-text="p:desc">Describe Your Restaurant</span><textarea id="pDesc" required maxlength="2000" rows="4"></textarea></label>
-        <label class="f">Photo For Your Listing (Optional)<input id="pPhoto" type="file" accept="image/jpeg,image/png,image/webp"><span class="small muted" style="font-weight:400">The picture members see on your page. JPG, PNG or WebP, under 5 MB.</span></label>
+        <label class="f">Photo For Your Listing (Optional)<input id="pPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="width:100%; min-width:0; max-width:100%"><span class="small muted" style="font-weight:400">The picture members see on your page. JPG, PNG or WebP, under 5 MB.</span></label>
         <div id="pPhotoPreview"></div>
         <label class="f">The Offer You\u2019d Like To Give Members<input id="pOffer" maxlength="200" placeholder="10% Off Food, Every Day"></label>
         <label aria-hidden="true" style="position:absolute; left:-9999px">Leave this empty<input id="pHp" tabindex="-1" autocomplete="off"></label>
@@ -1704,7 +1704,7 @@ function adminForm() {
         <label style="display:flex; gap:10px; align-items:center"><input type="checkbox" id="aPickup" style="width:20px; height:20px"${r.pickup ? ' checked' : ''}> Pickup</label>
       </div>
       <label style="display:flex; gap:10px; align-items:center"><input type="checkbox" id="aFeatured" style="width:20px; height:20px"${r.featured ? ' checked' : ''}> Featured on the home page</label>
-      <label class="f">Photo of the location (JPG, PNG or WebP, under 5 MB)<input id="aPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <label class="f">Photo of the location (JPG, PNG or WebP, under 5 MB)<input id="aPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="width:100%; min-width:0; max-width:100%"></label>
       <div id="aPhotoPreview">${adminPhotoPreview(r)}</div>
       <label class="f">Founding partner until (optional)<input id="aFounding" type="date" value="${esc((r.founding_until || '').slice(0, 10))}"></label>
       <label class="f">Status<select id="aStatus">${[['draft', 'Draft (hidden)'], ['active', 'Active (on the map)'], ['paused', 'Paused (hidden)'], ['ended', 'Ended (hidden)']].map(([v, l]) => opt(v, l, r.status)).join('')}</select></label>
