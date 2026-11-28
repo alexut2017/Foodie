@@ -16,7 +16,7 @@ HEAD = '''<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="LocalScout: one $30 yearly pass for deals at independent restaurants. Restaurants join free.">
+<meta name="description" content="LocalScout: one $30 yearly pass for deals at local restaurants, salons, spas, gyms and more. Businesses join free.">
 <meta name="theme-color" content="#172A2A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
