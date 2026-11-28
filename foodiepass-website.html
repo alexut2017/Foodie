@@ -1245,7 +1245,7 @@ function vPartners() {
   </div></section>
   <section class="sand"><div class="wrap band" style="align-items: start">
     <div class="sec-head" style="margin:0"><p class="eyebrow">What we ask</p><h2>Two things<br>We do the rest</h2><p>1. Honor your offer for any member with a live pass.<br>2. Brief your staff on how LocalScout works. We can provide reference materials for your team.</p><p style="margin-top:10px">No logins or passwords to keep track of. We set up your listing, and you can email us any time something changes.</p><p style="margin-top:10px"><b>Founding partners</b> get top placement on the map for 12 months.</p></div>
-    <div class="card">
+    <div class="card" id="apply" style="scroll-margin-top: 90px">
       ${ui.partnerSent ? `<div class="note ok"><b>Thanks!</b> We have your details and just emailed you a confirmation. We\u2019ll be in touch within two business days and add your ${kindText(ui.partnerSent).noun} to the map.</div>` : `<h3 data-kind-text="p:about">Tell Us About Your Restaurant</h3>
       <form class="stack" id="partnerForm">
         <label class="f">Business Type<select id="pKind" required><option value="restaurant">Restaurant</option><option value="business">Local Business</option></select><span class="small muted" style="font-weight:400">Local businesses include hair and nail salons, spas, gyms and other health and wellness services.</span></label>
@@ -2100,8 +2100,10 @@ function closeDrawer() { $('#drawerRoot').innerHTML = ''; }
 // ---------- Router ----------
 const VIEWS = { home: vHome, how: vHow, restaurants: vRestaurants, join: vJoin, pass: vPass, partners: vPartners, faq: vFaq, conduct: vConduct, terms: vTerms, privacy: vPrivacy, admin: vAdmin };
 let view = 'home', clockTimer = null;
+// Links to share: #explore opens the finder, and #apply opens the For Businesses page at the application form.
+const ROUTE_ALIASES = { explore: ['restaurants'], apply: ['partners', 'apply'] };
 function go(name, anchor) {
-  if (name === 'explore') name = 'restaurants'; // #explore is the member-facing name for the finder
+  if (ROUTE_ALIASES[name]) { const [to, at] = ROUTE_ALIASES[name]; name = to; anchor = at || anchor; }
   view = VIEWS[name] ? name : 'home';
   if (view === 'join' && anchor === 'checkout') ui.joinOpen = true; // sign-up shows only after a plan is picked
   if (map) { map.remove(); map = null; }
@@ -2115,6 +2117,9 @@ function go(name, anchor) {
   startClock();
   const target = anchor && document.getElementById(anchor);
   if (target) target.scrollIntoView({ behavior: 'smooth' }); else window.scrollTo(0, 0);
+  // Shared links (#apply...) often open a fresh page, where fonts and images still loading can cancel the smooth
+  // scroll, so jump there once more after the page settles.
+  if (target && anchor === 'apply') setTimeout(() => { const t = document.getElementById('apply'); if (t && view === 'partners') t.scrollIntoView(); }, 400);
 }
 function startClock() {
   clearInterval(clockTimer);
@@ -2258,7 +2263,7 @@ const start = (location.hash || '').replace('#', '');
 // A referral link (?ref=GS-XXXXXX, from the website or the apps) opens the membership Join form straight away.
 const fromReferral = /^GS-[0-9A-F]{6}$/i.test(new URLSearchParams(location.search).get('ref') || '');
 if (fromReferral && !start) { ui.plan = 'member'; go('join', 'checkout'); }
-else go(VIEWS[start] || start === 'explore' ? start : 'home');
+else go(VIEWS[start] || ROUTE_ALIASES[start] ? start : 'home');
 loadDirectory();
 
 if (AUTH_LIVE) {
