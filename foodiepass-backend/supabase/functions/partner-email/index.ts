@@ -3,19 +3,49 @@
 //                                      Emails the applicant once, only for an application made in the last 15 minutes.
 //   { kind: 'approved', restaurantId } admins only (Authorization: Bearer <session token>).
 //                                      Emails the restaurant contact: owner page sign-in, staff PIN, staff guide.
-// Mail goes out over SMTP on port 465 (Supabase blocks 25 and 587). Secrets: SMTP_USER, SMTP_PASS,
-// optional SMTP_HOST (default smtp.gmail.com), MAIL_REPLY_TO (default joinlocalscout@outlook.com), SITE_URL.
+// Mail goes out one of two ways:
+//   1. Microsoft 365 through the Microsoft Graph API (used when MS_TENANT_ID is set). Secrets: MS_TENANT_ID,
+//      MS_CLIENT_ID, MS_CLIENT_SECRET (an Entra app with the Mail.Send application permission) and MAIL_FROM,
+//      the @joinlocalscout.com mailbox it sends from. This goes over HTTPS, so Supabase's blocked mail ports don't matter.
+//   2. SMTP on port 465 (Supabase blocks 25 and 587). Secrets: SMTP_USER, SMTP_PASS, optional SMTP_HOST (default smtp.gmail.com).
+// Optional: MAIL_REPLY_TO (default: MAIL_FROM, then joinlocalscout@outlook.com), SITE_URL.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import nodemailer from 'npm:nodemailer@6.9.16';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SITE = (Deno.env.get('SITE_URL') ?? 'https://joinlocalscout.com').replace(/\/+$/, '');
+const MS = { tenant: Deno.env.get('MS_TENANT_ID') ?? '', client: Deno.env.get('MS_CLIENT_ID') ?? '', secret: Deno.env.get('MS_CLIENT_SECRET') ?? '', from: Deno.env.get('MAIL_FROM') ?? '' };
+const USE_GRAPH = !!(MS.tenant && MS.client && MS.secret && MS.from);
 const SMTP_USER = Deno.env.get('SMTP_USER') ?? '';
-const REPLY_TO = Deno.env.get('MAIL_REPLY_TO') ?? 'joinlocalscout@outlook.com';
+const REPLY_TO = Deno.env.get('MAIL_REPLY_TO') ?? (MS.from || 'joinlocalscout@outlook.com');
 const mailer = nodemailer.createTransport({
   host: Deno.env.get('SMTP_HOST') ?? 'smtp.gmail.com', port: 465, secure: true,
   auth: { user: SMTP_USER, pass: Deno.env.get('SMTP_PASS') ?? '' },
 });
+
+// Microsoft Graph: an app-only token (client credentials), reused until shortly before it expires.
+let graphToken = { value: '', until: 0 };
+async function graphAccessToken() {
+  if (graphToken.value && Date.now() < graphToken.until) return graphToken.value;
+  const res = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(MS.tenant)}/oauth2/v2.0/token`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: MS.client, client_secret: MS.secret, scope: 'https://graph.microsoft.com/.default' }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.access_token) throw new Error(`Microsoft sign-in failed (${res.status}): ${j.error_description ?? j.error ?? 'no token'}`);
+  graphToken = { value: j.access_token, until: Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000 };
+  return graphToken.value;
+}
+async function sendWithGraph(to: string, subject: string, html: string) {
+  const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(MS.from)}/sendMail`, {
+    method: 'POST', headers: { Authorization: `Bearer ${await graphAccessToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: { subject, body: { contentType: 'HTML', content: html }, toRecipients: [{ emailAddress: { address: to } }], replyTo: [{ emailAddress: { address: REPLY_TO } }] },
+      saveToSentItems: true,
+    }),
+  });
+  if (res.status !== 202) throw new Error(`Microsoft sendMail failed (${res.status}): ${await res.text().catch(() => '')}`);
+}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -54,13 +84,14 @@ export function receivedEmail(app: Application) {
 }
 
 async function send(to: string, subject: string, html: string) {
+  if (USE_GRAPH) return sendWithGraph(to, subject, html);
   await mailer.sendMail({ from: `LocalScout <${SMTP_USER}>`, replyTo: REPLY_TO, to, subject, html });
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return reply({ error: { code: 'bad_request' } }, 400);
-  if (!SMTP_USER) return reply({ error: { code: 'email_not_configured', message: 'Email sending is not set up yet.' } }, 503);
+  if (!USE_GRAPH && !SMTP_USER) return reply({ error: { code: 'email_not_configured', message: 'Email sending is not set up yet.' } }, 503);
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return reply({ error: { code: 'bad_request' } }, 400); }
 
