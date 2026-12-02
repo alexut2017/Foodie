@@ -35,6 +35,9 @@ otp_length = 6
 [functions.admin-customer-delete]
 verify_jwt = true
 
+[functions.auth-email]
+verify_jwt = false   # Supabase Auth's Send Email hook; checked with the hook's signature instead
+
 [functions.signup-checkout]
 verify_jwt = false   # public: no account exists yet; limited per email and per hour
 

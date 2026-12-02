@@ -583,8 +583,9 @@ async function statusFromEntitlements() {
     const rows = data.filter((r) => Math.max(Date.parse(r.access_expires_at), r.grace_expires_at ? Date.parse(r.grace_expires_at) : 0) > now);
     if (!rows.length) return null;
     const isAdmin = rows.some((r) => r.source === 'admin');
-    const until = isAdmin ? now + 365 * 86400000 : Math.max(...rows.map((r) => Date.parse(r.access_expires_at)));
-    return { membership: { active: true, access_until: new Date(until).toISOString(), in_grace: until <= now, grace_until: until <= now ? rows.map((r) => r.grace_expires_at).filter(Boolean).sort().pop() : null, source: isAdmin ? 'admin' : 'other' }, subscription: null, gift_codes: [], can_manage_billing: false };
+    const isPartner = !isAdmin && rows.some((r) => r.source.startsWith('partner:'));
+    const until = isAdmin || isPartner ? now + 365 * 86400000 : Math.max(...rows.map((r) => Date.parse(r.access_expires_at)));
+    return { membership: { active: true, access_until: new Date(until).toISOString(), in_grace: until <= now, grace_until: until <= now ? rows.map((r) => r.grace_expires_at).filter(Boolean).sort().pop() : null, source: isAdmin ? 'admin' : isPartner ? 'partner' : 'other' }, subscription: null, gift_codes: [], can_manage_billing: false };
   } catch (e) { return null; }
 }
 async function loadStatusFallback() {
@@ -674,6 +675,7 @@ function accountParts() {
     : '<p class="small muted">Loading your membership\u2026</p>';
   if (s) {
     if (m.active && m.in_grace) state = `<div class="note" role="alert" ${err}><b>Your renewal payment didn\u2019t go through.</b> Your pass stays active until ${fmtDate(m.grace_until)}. Update your card in Manage billing to keep it.</div>`;
+    else if (m.active && m.source === 'partner') state = `<div class="note ok"><b>Free partner pass.</b> As a LocalScout partner, your pass is free while your listing is active. Nothing to pay.${sub && sub.renews ? ' You also have a paid membership that renews automatically. You don’t need it while your listing is active, so you can turn off renewal in Manage Billing.' : ''}</div>`;
     else if (m.active) state = `<div class="note ok"><b>Membership active</b> through ${fmtDate(m.access_until)}.${sub ? (sub.cancel_at_period_end ? ' It will not renew.' : sub.renews ? ' It renews automatically; we remind you 30 days before.' : '') : m.source === 'gift' ? ' (gift membership)' : ''}</div>`;
     else state = '<div class="note">No active membership yet. <a href="#join" data-go="join" data-plan="member">Activate for $30 a year</a>.</div>';
   }
@@ -763,7 +765,7 @@ function authInner(mode) {
       ${mode === 'join' ? joinDetailsBottom() : ''}
       ${mode === 'join' ? `<label style="display:flex; gap:10px; align-items:flex-start; font-size:15px"><input type="checkbox" id="authMarketing" style="width:20px; height:20px; margin-top:2px"${auth.marketing ? ' checked' : ''}> Send me new partners and member offers (optional)</label>` : ''}
       <button class="btn pri" type="submit" ${auth.busy ? 'disabled' : ''}>${auth.busy ? 'Sending\u2026' : 'Continue With Email'}</button>
-      <p class="small muted">We\u2019ll email you a one-time ${AUTH_CONFIG.emailMode === 'link' ? 'sign-in link' : 'code'}. No password needed. ${mode === 'join' ? 'Next, you\u2019ll pay $30 to activate your membership. Accounts without a completed payment may be deleted after 2 days.' : 'Sign-in is for existing members.'} By continuing you agree to the <a href="#terms" data-go="terms">Terms Of Use</a> and <a href="#privacy" data-go="privacy">Privacy Policy</a>.</p>
+      <p class="small muted">We\u2019ll email you a one-time ${AUTH_CONFIG.emailMode === 'link' ? 'sign-in link' : 'code'}. No password needed. ${mode === 'join' ? 'Next, you\u2019ll pay $30 to activate your membership. Accounts without a completed payment may be deleted after 2 days.' : 'Sign-in is for existing members and LocalScout business partners.'} By continuing you agree to the <a href="#terms" data-go="terms">Terms Of Use</a> and <a href="#privacy" data-go="privacy">Privacy Policy</a>.</p>
     </form>`;
 }
 function authPanel(mode) { return `<div id="authPanel" data-mode="${mode}" style="display:grid; gap:14px">${authInner(mode)}</div>`; }
@@ -829,9 +831,29 @@ function afterSignIn() {
   if (view === 'admin') return go('admin');
   return go('pass');
 }
+// Business owners: the listings this account owns (linked by the contact email on each listing).
+const owner = { checkedFor: null, listings: [], editId: null, draft: null, msg: null, busy: false };
+function resetOwner() { Object.assign(owner, { checkedFor: null, listings: [], editId: null, draft: null, msg: null, busy: false }); }
+const isOwnerNow = () => !!(member && owner.checkedFor === member.id && owner.listings.length);
+async function loadOwner() {
+  const forId = member.id; owner.checkedFor = forId;
+  let listings = [];
+  try {
+    await sb.rpc('claim_owner_restaurants'); // links this account to its listings, which turns on the free partner pass
+    const { data, error } = await sb.rpc('owner_listings');
+    if (error) throw error;
+    listings = data || [];
+  } catch (e) { console.warn('LocalScout: owner listings not loaded', e); }
+  if (!member || member.id !== forId) return;
+  owner.listings = listings;
+  if (!listings.length) return;
+  await loadStatus(); // the partner pass may have just been turned on
+  if (view === 'pass') rerender();
+}
 // Header account button: Sign In, My Pass for customers, or Admin for admins. Also starts the admin check once per account.
 function refreshChrome() {
   if (AUTH_LIVE && member && member.live && adminState.checkedFor !== member.id) loadAdmin();
+  if (AUTH_LIVE && member && member.live && owner.checkedFor !== member.id) loadOwner();
   const b = $('#signinBtn'); if (!b) return;
   const admin = isAdminNow();
   b.textContent = !member ? 'Sign In' : admin ? 'Admin' : 'My Pass';
@@ -1074,16 +1096,20 @@ function vJoin() {
 function vPass() {
   if (isAdminNow()) return adminShell('pass', '', vPassBody());
   if (!member || !AUTH_LIVE || !member.live) return vPassBody();
-  const tab = CUSTOMER_TABS.some(([id]) => id === ui.passTab) ? ui.passTab : 'pass';
+  const tab = customerTabs().some(([id]) => id === ui.passTab) ? ui.passTab : 'pass';
   return customerShell(tab, tab === 'pass' ? vPassBody(true) : CUSTOMER_PAGES[tab]());
 }
 // Customer side menu: the same layout as the admin console, with only the member's own pages.
+// Business owners also get My Business, where they edit their listing.
 const CUSTOMER_TABS = [['pass', 'My Pass'], ['account', 'Account'], ['membership', 'Billing'], ['gifts', 'Gifts']];
+// Business owners on the free partner pass: no renewal wording or gift redeeming.
+const onPartnerPass = () => !!(billing.status && billing.status.membership && billing.status.membership.active && billing.status.membership.source === 'partner');
+const customerTabs = () => (isOwnerNow() ? [CUSTOMER_TABS[0], ['business', 'My Business'], ...CUSTOMER_TABS.slice(1)] : CUSTOMER_TABS);
 function customerShell(active, body) {
   const item = ([id, label]) => `<button class="side-item${active === id ? ' on' : ''}" data-act="passTab" data-tab="${id}"${active === id ? ' aria-current="page"' : ''}>${label}</button>`;
   return `<section style="padding-block:40px 72px"><div class="wrap admin-shell">
     <nav class="admin-side" aria-label="My account">
-      ${CUSTOMER_TABS.map(item).join('')}
+      ${customerTabs().map(item).join('')}
       <hr>
       <a class="side-item" href="#restaurants" data-go="restaurants">Explore</a>
       <a class="side-item" href="#faq" data-go="faq">Help</a>
@@ -1094,6 +1120,7 @@ function customerShell(active, body) {
 }
 const customerHead = (title) => `<div class="admin-head"><div><p class="eyebrow">My Account</p><h1>${title}</h1></div></div>`;
 const CUSTOMER_PAGES = {
+  business() { return ownerPage(); },
   membership() {
     const { state, portal } = accountParts();
     return `${customerHead('Billing')}
@@ -1101,7 +1128,7 @@ const CUSTOMER_PAGES = {
         ${state}
         ${portal}
         ${isPaid() ? '' : '<a class="btn pri" href="#join" data-go="join" data-plan="member" style="justify-self:start">Activate Membership</a>'}
-        <p class="small muted">$30 a year, renewing automatically until you cancel. See the <a href="#terms" data-go="terms">Terms Of Use</a>.</p>
+        ${onPartnerPass() && !(billing.status && billing.status.subscription) ? '' : '<p class="small muted">$30 a year, renewing automatically until you cancel. See the <a href="#terms" data-go="terms">Terms Of Use</a>.</p>'}
       </div>`;
   },
   gifts() {
@@ -1114,7 +1141,7 @@ const CUSTOMER_PAGES = {
           <a class="btn pri" href="#join" data-go="join" data-plan="gift" style="justify-self:start">Send A Gift</a>
           ${gifts}
         </div>
-        ${billing.fnOk ? `<div class="card" style="display:grid; gap:14px">
+        ${billing.fnOk && !onPartnerPass() ? `<div class="card" style="display:grid; gap:14px">
           <h3>Redeem A Gift</h3>${giftMsg}
           <form class="stack" id="giftForm" novalidate><label class="f">Gift Code<input id="giftCode" placeholder="FP-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" required></label><button class="btn" type="submit" style="justify-self:start">Add To My Membership</button></form>
         </div>` : ''}
@@ -1126,12 +1153,12 @@ const CUSTOMER_PAGES = {
     const refs = ui.refs, isNew = member.since && Date.now() - member.since < 14 * 86400000;
     const referCard = `<div class="card" style="display:grid; gap:12px">
           <h3>Invite Friends</h3>
-          <p>When a friend joins with your link, they get 13 months for the price of 12 and you get a free month.</p>
+          <p>When a friend joins with your link, they get 13 months for the price of 12${onPartnerPass() ? '' : ' and you get a free month'}.</p>
           <p><b>Your Code:</b> ${esc(member.code)}</p>
           <div style="display:flex; gap:10px; flex-wrap:wrap"><button class="btn" data-act="share">Copy My Referral Link</button></div>
-          ${refs ? `<p class="small muted">Friends who joined: <b>${refs.joined}</b> · Free months earned this year: <b>${refs.months_this_year}</b></p>` : ''}
+          ${refs ? `<p class="small muted">Friends who joined: <b>${refs.joined}</b> ${onPartnerPass() ? '' : ` · Free months earned this year: <b>${refs.months_this_year}</b>`}</p>` : ''}
           ${refs && refs.referred_by ? `<p class="small muted">You joined with code ${esc(refs.referred_by)}.</p>` : ''}
-          ${refs && !refs.referred_by && isNew ? `<form class="stack" id="refForm" novalidate><label class="f">Joined Through A Friend? Add Their Code<input id="refCode" maxlength="9" autocapitalize="characters" autocomplete="off" placeholder="GS-1A2B3C"></label>${ui.refMsg ? `<p class="small" role="status">${esc(ui.refMsg)}</p>` : ''}<button class="btn sm" type="submit" style="justify-self:start">Add Code</button></form>` : ''}
+          ${refs && !refs.referred_by && isNew && !onPartnerPass() ? `<form class="stack" id="refForm" novalidate><label class="f">Joined Through A Friend? Add Their Code<input id="refCode" maxlength="9" autocapitalize="characters" autocomplete="off" placeholder="GS-1A2B3C"></label>${ui.refMsg ? `<p class="small" role="status">${esc(ui.refMsg)}</p>` : ''}<button class="btn sm" type="submit" style="justify-self:start">Add Code</button></form>` : ''}
         </div>`;
     return `${customerHead('Account')}
       <div style="display:grid; gap:18px">
@@ -1163,6 +1190,129 @@ async function claimReferral(code) {
   ui.refMsg = { ok: 'Thanks! You and your friend each get a free month once your membership is paid.', invalid_code: 'We couldn’t find that code. Check it with your friend.', own_code: 'That’s your own code. Share it with friends instead.', already_referred: 'Your account already has a referral.', too_late: 'Referral codes can be added within 14 days of joining.' }[out] || 'We couldn’t save the code. Try again.';
   if (out === 'ok') { await loadStatus(); await loadMyReferrals(); }
   rerender();
+}
+// ---------- My Business (business owners edit their own listing; changes go live right away) ----------
+function ownerDraftFor(id) {
+  const r = owner.listings.find((x) => x.id === id) || owner.listings[0];
+  return { ...r, hours_json: r.hours_json || null, photoFile: null, photoPreview: null };
+}
+function ownerPhotoPreview(r) {
+  const src = r.photoPreview || (/^https?:\/\//i.test(r.photo_url || '') ? r.photo_url : null);
+  return src ? `<img src="${esc(src)}" alt="" style="width:100%; max-width:320px; aspect-ratio:16/10; object-fit:cover; border-radius:12px; display:block"><div style="margin-top:8px"><button class="btn sm" type="button" data-act="ownerPhotoRemove">Remove Photo</button></div>` : '<p class="small muted">No photo yet. Your listing shows a placeholder until you add one.</p>';
+}
+function ownerPhotoChosen(input) {
+  const file = input.files && input.files[0]; if (!file) return;
+  if (!PHOTO_TYPES.includes(file.type)) { input.value = ''; return toast('Choose a JPG, PNG or WebP image.'); }
+  if (file.size > 5242880) { input.value = ''; return toast('Choose an image under 5 MB.'); }
+  owner.draft.photoFile = file; owner.draft.photoPreview = URL.createObjectURL(file);
+  $('#oPhotoPreview').innerHTML = ownerPhotoPreview(owner.draft);
+}
+function ownerPhotoRemove() {
+  Object.assign(owner.draft, { photoFile: null, photoPreview: null, photo_url: null });
+  $('#oPhoto').value = ''; $('#oPhotoPreview').innerHTML = ownerPhotoPreview(owner.draft);
+}
+function ownerPage() {
+  if (!owner.draft || !owner.listings.some((x) => x.id === owner.draft.id)) owner.draft = ownerDraftFor(owner.editId);
+  const r = owner.draft, t = kindText(r.kind);
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(label)}</option>`;
+  const picker = owner.listings.length > 1 ? `<div style="display:flex; gap:8px; flex-wrap:wrap">${owner.listings.map((x) => `<button class="btn sm${x.id === r.id ? ' dark' : ''}" data-act="ownerPick" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>` : '';
+  const hidden = r.status !== 'active' ? `<div class="note" role="status">This listing is hidden from members right now. Your free partner pass works again once it’s back on LocalScout. Questions? Email <a href="mailto:hello@joinlocalscout.com">hello@joinlocalscout.com</a>.</div>` : '';
+  return `${customerHead('My Business')}
+    <div style="display:grid; gap:18px">
+      ${picker}
+      <div class="card" style="display:grid; gap:10px">
+        <h3>Your Listing</h3>
+        <p>Changes show on LocalScout as soon as you save. ${r.status === 'active' ? `<a href="#restaurants" data-go="restaurants">See it in Explore</a>.` : ''}</p>
+        <p class="small muted">As a partner, your LocalScout pass is free while your listing is active. Show it at any other partner.</p>
+        ${hidden}
+      </div>
+      <div class="card">
+        ${owner.msg ? `<div class="note" role="alert" style="background:#FCE7DF; color:#8F3215">${esc(owner.msg)}</div>` : ''}
+        <form class="stack" id="ownerForm" novalidate>
+          <label class="f">${t.name}<input id="oName" maxlength="120" value="${esc(r.name)}"></label>
+          <label class="f">The Offer Members Get<input id="oOffer" maxlength="120" value="${esc(r.offer_text)}" placeholder="${t.offer}"></label>
+          <label class="f">${t.category}<select id="oCuisine">${categoryOptions(r.kind, r.cuisine)}</select></label>
+          <label class="f">${t.desc}<textarea id="oDesc" rows="4" maxlength="1000">${esc(r.description)}</textarea></label>
+          ${r.hours && !(r.hours_json && r.hours_json.length) ? `<div class="note">Your hours now: <b>${esc(r.hours)}</b>. Pick them below to change them, or leave the picker empty to keep them.</div>` : ''}
+          ${hoursEditor('o', r.hours_json)}
+          <label class="f">Public Phone<input id="oPhone" type="tel" maxlength="20" data-phone placeholder="555-555-5555" value="${esc(formatPhone(r.phone) || r.phone)}"><span class="small muted" style="font-weight:400">Shown on your listing for members to call.</span></label>
+          <label class="f">Website<input id="oWebsite" maxlength="300" value="${esc(r.website_url)}" placeholder="${t.site}"></label>
+          <label class="f">Address Line 1<input id="oLine1" maxlength="120" autocomplete="address-line1" value="${esc(r.address_line1)}"></label>
+          <label class="f">Address Line 2<input id="oLine2" maxlength="80" autocomplete="address-line2" value="${esc(r.address_line2)}"></label>
+          <label class="f">City<input id="oCity" maxlength="80" autocomplete="address-level2" value="${esc(r.city)}"></label>
+          <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px">
+            <label class="f" style="min-width:0">State<select id="oState" style="width:100%; min-width:0">${opt('', '', r.state)}${US_STATES.map((s) => opt(s, s, r.state)).join('')}</select></label>
+            <label class="f" style="min-width:0">Zip<input id="oZip" maxlength="10" inputmode="numeric" autocomplete="postal-code" value="${esc(r.zip)}" style="width:100%; min-width:0"></label>
+          </div>
+          <p class="small muted">If you change the address, we move your pin on the map to match.</p>
+          <label class="f">Photo (JPG, PNG or WebP, under 5 MB)<input id="oPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="width:100%; min-width:0; max-width:100%"></label>
+          <div id="oPhotoPreview">${ownerPhotoPreview(r)}</div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap"><button class="btn pri" type="submit" id="oSave"${owner.busy ? ' disabled' : ''}>${owner.busy ? 'Saving…' : 'Save Changes'}</button><button class="btn" type="button" data-act="ownerReset">Undo Changes</button></div>
+        </form>
+      </div>
+    </div>`;
+}
+async function ownerGeocode(address) {
+  try {
+    const res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(address));
+    const hit = res.ok ? (await res.json())[0] : null;
+    return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
+  } catch (e) { return null; }
+}
+const OWNER_ERRORS = { invalid_name: 'Enter your business name (up to 120 characters).', invalid_offer: 'Enter the offer members get (up to 120 characters).', invalid_description: 'Keep the description under 1,000 characters.', invalid_website: 'Check the website address.', invalid_location: 'We couldn’t place your address on the map. Check it and try again.', invalid_photo: 'That photo couldn’t be used. Choose it again.', not_allowed: 'This account can’t edit that listing. Sign out and back in, or email hello@joinlocalscout.com.' };
+async function ownerSave() {
+  if (owner.busy) return;
+  const v = (id) => $('#' + id).value.trim();
+  const r = owner.draft;
+  const hours = readHours('o');
+  const phone = formatPhone(v('oPhone'));
+  const typed = { name: v('oName'), offer_text: v('oOffer'), cuisine: v('oCuisine'), description: v('oDesc'), phone: v('oPhone'), website_url: v('oWebsite'),
+    address_line1: v('oLine1'), address_line2: v('oLine2'), city: v('oCity'), state: v('oState'), zip: v('oZip'), hours_json: readHours('o', true) };
+  Object.assign(owner.draft, typed); // kept if the page redraws
+  const fail = (msg) => { owner.msg = msg; owner.busy = false; rerender(); const n = $('#ownerForm'); if (n) n.scrollIntoView({ block: 'start' }); };
+  const problem = !typed.name ? 'Enter your business name.'
+    : !typed.offer_text ? 'Enter the offer members get.'
+    : phone === null ? 'Enter the phone as a 10-digit number, like 555-555-5555.'
+    : hours.length && hoursProblem(hours) ? hoursProblem(hours)
+    : !typed.address_line1 || !typed.city || !typed.state ? 'Enter your street address, city and state.'
+    : typed.zip && !/^\d{5}(-\d{4})?$/.test(typed.zip) ? 'Enter a 5-digit zip code.' : null;
+  if (problem) return fail(problem);
+  owner.busy = true; owner.msg = null; { const b = $('#oSave'); if (b) { b.disabled = true; b.textContent = 'Saving…'; } }
+  const saved = owner.listings.find((x) => x.id === r.id) || {};
+  // A new address moves the pin; Line 2 (suite, unit) only confuses the lookup.
+  let { lat, lng } = saved;
+  const where = joinAddress(typed.address_line1, '', typed.city, typed.state, typed.zip);
+  if (lat == null || lng == null || where !== joinAddress(saved.address_line1, '', saved.city, saved.state, saved.zip)) {
+    const hit = await ownerGeocode(where);
+    if (!hit) return fail('We couldn’t find that address on the map. Check it and try again, or email hello@joinlocalscout.com and we’ll place it for you.');
+    ({ lat, lng } = hit);
+  }
+  try {
+    let photo = r.photo_url || null;
+    if (r.photoFile) {
+      const path = `owners/${r.id}/${newId()}.${r.photoFile.type.split('/')[1]}`;
+      const up = await sb.storage.from('restaurant-photos').upload(path, r.photoFile, { contentType: r.photoFile.type });
+      if (up.error) throw up.error;
+      photo = sb.storage.from('restaurant-photos').getPublicUrl(path).data.publicUrl;
+    }
+    const { error } = await sb.rpc('owner_save_listing', { p_restaurant: r.id, p: {
+      name: typed.name, offer_text: typed.offer_text, cuisine: typed.cuisine, description: typed.description,
+      phone: phone || '', website_url: websiteUrl(typed.website_url) || '',
+      address_line1: typed.address_line1, address_line2: typed.address_line2, city: typed.city, state: typed.state, zip: typed.zip,
+      address: joinAddress(typed.address_line1, typed.address_line2, typed.city, typed.state, typed.zip),
+      lat, lng, hours_json: hours, hours: hoursText(hours), photo_url: photo || '',
+    } });
+    if (error) throw error;
+    const { data } = await sb.rpc('owner_listings');
+    if (data) owner.listings = data;
+    owner.draft = ownerDraftFor(r.id); owner.busy = false;
+    loadDirectory().catch(() => {});
+    toast('Saved. Your listing is updated.'); rerender();
+  } catch (e) {
+    console.warn('LocalScout: owner listing not saved', e);
+    const code = Object.keys(OWNER_ERRORS).find((k) => (e && e.message || '').includes(k));
+    fail(code ? OWNER_ERRORS[code] : 'That didn’t save. Check your connection and try again.');
+  }
 }
 function vPassBody(inShell) {
   if (!member && ui.signup) {
@@ -1204,7 +1354,9 @@ function vPassBody(inShell) {
       <p class="pass-name">${esc(member.name)}</p>
       <div class="pass-clock tabular" data-clock aria-label="Live clock">--:--:--</div>
       <p class="small muted" style="text-align:center"><span data-date></span> \u00b7 This clock keeps moving, so a screenshot won\u2019t pass.</p>
-      <div class="pass-row"><div><p class="k">Annual dues</p><p class="v">Paid</p></div><div style="text-align:right"><p class="k">Member through</p><p class="v tabular">${esc(until.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</p></div></div>
+      ${billing.status && billing.status.membership && billing.status.membership.source === 'partner'
+        ? '<div class="pass-row"><div><p class="k">Membership</p><p class="v">LocalScout Partner</p></div><div style="text-align:right"><p class="k">Member through</p><p class="v">While listed</p></div></div>'
+        : `<div class="pass-row"><div><p class="k">Annual dues</p><p class="v">Paid</p></div><div style="text-align:right"><p class="k">Member through</p><p class="v tabular">${esc(until.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</p></div></div>`}
     </div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:18px"><a class="btn" href="#restaurants" data-go="restaurants">Explore Partners And Offers</a><button class="btn" data-act="report">Report A Problem</button></div>
     ${tools}
@@ -1244,7 +1396,7 @@ function vPartners() {
     <div><p class="eyebrow">For business owners</p><h1 style="margin-top:14px; font-size: clamp(40px, 5.4vw, 64px)">Join for free<br><span>Grow your brand</span></h1><p class="lede">No fees, no commissions, no new hardware.<br>You choose the offer and the days it runs.</p></div>
   </div></section>
   <section class="sand"><div class="wrap band" style="align-items: start">
-    <div class="sec-head" style="margin:0"><p class="eyebrow">What we ask</p><h2>Two things<br>We do the rest</h2><p>1. Honor your offer for any member with a live pass.<br>2. Brief your staff on how LocalScout works. We can provide reference materials for your team.</p><p style="margin-top:10px">No logins or passwords to keep track of. We set up your listing, and you can email us any time something changes.</p><p style="margin-top:10px"><b>Founding partners</b> get top placement on the map for 12 months.</p></div>
+    <div class="sec-head" style="margin:0"><p class="eyebrow">What we ask</p><h2>Two things<br>We do the rest</h2><p>1. Honor your offer for any member with a live pass.<br>2. Brief your staff on how LocalScout works. We can provide reference materials for your team.</p><p style="margin-top:10px"><b>Partners get a free pass.</b> Once you’re approved, we set up your listing and email you a free LocalScout account. Use the member pass at every other partner, and update your offer, hours, photo and details yourself under My Business. No passwords: you sign in with a code we email you.</p><p style="margin-top:10px">Already a partner? <a href="#pass" data-go="pass">Sign in</a> with the email on your application.</p><p style="margin-top:10px"><b>Founding partners</b> get top placement on the map for 12 months.</p></div>
     <div class="card" id="apply" style="scroll-margin-top: 90px">
       ${ui.partnerSent ? `<div class="note ok"><b>Thanks!</b> We have your details and just emailed you a confirmation. We\u2019ll be in touch within two business days and add your ${kindText(ui.partnerSent).noun} to the map.</div>` : `<h3 data-kind-text="p:about">Tell Us About Your Restaurant</h3>
       <form class="stack" id="partnerForm">
@@ -1420,12 +1572,13 @@ async function loadAdmin() {
   refreshChrome();
   if (view === 'admin' || (view === 'pass' && adminState.isAdmin)) { const y = window.scrollY; go(view); window.scrollTo(0, y); }
 }
-function resetAdmin() { Object.assign(adminState, { checkedFor: null, customerId: null, custDraft: null, loaded: false, isAdmin: false, failed: false, tab: 'overview', apps: [], restaurants: [], contacts: {}, contactsReady: false, customers: null, customersError: false, q: '', status: 'all', draft: null, msg: null }); }
+function resetAdmin() { resetOwner(); Object.assign(adminState, { checkedFor: null, customerId: null, custDraft: null, loaded: false, isAdmin: false, failed: false, tab: 'overview', apps: [], restaurants: [], contacts: {}, contactsReady: false, customers: null, customersError: false, q: '', status: 'all', draft: null, msg: null }); }
 
 // ---------- Customers ----------
 function customerStatus(c, now = Date.now()) {
   const until = c.access_until ? Date.parse(c.access_until) : null, grace = c.grace_until ? Date.parse(c.grace_until) : null;
   if (c.is_admin) return { key: 'admin', label: 'Admin', until: null };
+  if ((c.sources || []).includes('partner') && until && until > now) return { key: 'active', label: 'Partner (Free)', until: null };
   if (until && until > now) return { key: 'active', label: (c.sources || []).includes('gift') && !(c.sources || []).includes('subscription') ? 'Active (Gift)' : 'Active', until };
   if (grace && grace > now) return { key: 'due', label: 'Payment Due', until: grace };
   if (until) return { key: 'lapsed', label: 'Lapsed', until };
@@ -1656,9 +1809,27 @@ function rerenderAdmin() { const y = window.scrollY; go('admin'); window.scrollT
 function adminRestaurants() {
   const list = adminState.restaurants.length ? adminState.restaurants.map((r) => `<div class="card" style="flex-direction:row; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
     <div style="display:grid; gap:4px; min-width:0"><h3>${esc(r.name)}</h3><p class="small muted">${r.kind === 'business' ? 'Health & Wellness · ' : ''}${esc(r.status)}${r.offer_text ? ' · ' + esc(r.offer_text) : ''}</p></div>
-    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center"><button class="btn sm" data-act="adminEdit" data-id="${esc(r.id)}">Edit</button></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">${ownerInviteControl(r)}<button class="btn sm" data-act="adminEdit" data-id="${esc(r.id)}">Edit</button></div>
   </div>`).join('') : '<div class="card"><h3>No listings yet</h3><p>Add one here, or create a listing from an application.</p></div>';
   return `<div class="grid" style="gap:12px">${list}</div>`;
+}
+// Owner account: the welcome email makes the contact's free account (pass + My Business) and links it to the listing.
+function ownerInviteControl(r) {
+  const c = adminState.contacts[r.id];
+  if (!c || !c.email || r.status !== 'active') return '';
+  const sent = c.owner_invited_at ? `<span class="small muted">Owner invited ${esc(fmtDate(c.owner_invited_at))}</span>` : '<span class="small" style="color:#8F3215">Owner not invited</span>';
+  return `${sent}<button class="btn sm" data-act="adminInvite" data-id="${esc(r.id)}">${c.owner_invited_at ? 'Resend Owner Invite' : 'Send Owner Invite'}</button>`;
+}
+async function sendOwnerInvite(id) {
+  try { const r = await api('partner-email', { method: 'POST', body: { kind: 'approved', restaurantId: id } }); return { ok: true, to: r.to }; }
+  catch (e) { return { ok: false, msg: (e && e.message) || 'The owner invite couldn’t be sent.' }; }
+}
+async function adminInvite(id) {
+  const b = document.querySelector(`[data-act="adminInvite"][data-id="${CSS.escape(id)}"]`); if (b) { b.disabled = true; b.textContent = 'Sending…'; }
+  const res = await sendOwnerInvite(id);
+  toast(res.ok ? `Owner invite sent to ${res.to}. They can sign in with that email now.` : res.msg);
+  if (res.ok) { await loadAdminData(); }
+  rerenderAdmin();
 }
 function adminForm() {
   const r = adminState.draft;
@@ -1811,9 +1982,16 @@ async function adminSave() {
       const c = await sb.from('restaurant_contacts').upsert({ restaurant_id: savedId, ...contact, updated_at: new Date().toISOString() });
       if (c.error) { contactSaved = false; console.warn('LocalScout: restaurant contact not saved', c.error); }
     }
+    // Approving: the first time a listing from an application goes Active, its owner gets their free account and welcome email.
+    const before = id ? (adminState.restaurants.find((x) => x.id === id) || {}).status : null;
+    const fromApp = !!appId || adminState.apps.some((a) => a.restaurant_id === savedId);
+    const invited = adminState.contacts[savedId] && adminState.contacts[savedId].owner_invited_at;
+    const invite = contactSaved && fromApp && row.status === 'active' && before !== 'active' && contact.email && !invited ? await sendOwnerInvite(savedId) : null;
     adminState.draft = null; adminState.msg = null; adminState.tab = 'restaurants';
     await loadAdminData(); await loadDirectory();
-    toast(contactSaved ? 'Saved.' : 'Listing saved, but the contact details weren’t. Edit the listing to try again.'); go('admin');
+    toast(!contactSaved ? 'Listing saved, but the contact details weren’t. Edit the listing to try again.'
+      : invite && invite.ok ? `Saved. Owner invite sent to ${invite.to}.`
+      : invite ? `Saved, but the owner invite didn’t go out: ${invite.msg} Use Send Owner Invite to try again.` : 'Saved.'); go('admin');
   } catch (e) {
     console.warn('LocalScout: restaurant not saved', e);
     const needsSql = e && (e.code === 'PGRST204' || /address_line1|column/i.test(e.message || ''));
@@ -2145,7 +2323,7 @@ document.addEventListener('click', (e) => {
   if (d.mode) { ui.mode = d.mode; document.querySelectorAll('[data-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.mode === ui.mode); b.setAttribute('aria-pressed', b.dataset.mode === ui.mode); }); return refreshResults(true); }
   if (d.planPick) { ui.plan = d.planPick; ui.joined = false; go('join', 'checkout'); return; }
   switch (d.act) {
-    case 'passTab': ui.passTab = d.tab; if (d.tab === 'account') { ui.refs = undefined; ui.refMsg = null; } billing.delStep = 0; billing.delMsg = null; billing.giftMsg = null; go('pass'); window.scrollTo(0, 0); return;
+    case 'passTab': ui.passTab = d.tab; if (d.tab === 'business') { owner.draft = null; owner.msg = null; } if (d.tab === 'account') { ui.refs = undefined; ui.refMsg = null; } billing.delStep = 0; billing.delMsg = null; billing.giftMsg = null; go('pass'); window.scrollTo(0, 0); return;
     case 'adminTab': adminState.tab = d.tab; adminState.draft = null; adminState.customerId = null; adminState.custDraft = null; adminState.msg = null; adminState.confirmDelete = false; adminState.confirmApp = null; adminState.confirmCustomer = null; return go('admin');
     case 'custExport': return exportCustomers();
     case 'adminNew': adminState.draft = blankDraft(); adminState.msg = null; return go('admin');
@@ -2173,6 +2351,10 @@ document.addEventListener('click', (e) => {
     case 'adminAppStatus': return adminAppStatus(d.id, d.status);
     case 'adminGeocode': return adminGeocode();
     case 'adminPhotoRemove': return adminPhotoRemove();
+    case 'ownerPhotoRemove': return ownerPhotoRemove();
+    case 'ownerPick': owner.editId = d.id; owner.draft = ownerDraftFor(d.id); owner.msg = null; return rerender();
+    case 'ownerReset': owner.draft = ownerDraftFor(owner.draft ? owner.draft.id : owner.editId); owner.msg = null; return rerender();
+    case 'adminInvite': return adminInvite(d.id);
     case 'clear': ui.type = 'all'; ui.cuisine = ''; ui.q = ''; ui.mode = 'dine'; ui.sort = 'new'; return go('restaurants');
     case 'toggleFilters': ui.filtersOpen = !ui.filtersOpen; document.querySelector('.panel').classList.toggle('collapsed', !ui.filtersOpen); return;
     case 'locate':
@@ -2220,11 +2402,12 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'pPhoto') partnerPhotoChosen(e.target);
   if (e.target.id === 'aKind') applyKind('a', e.target.value);
   if (e.target.id === 'aPhoto') adminPhotoChosen(e.target);
+  if (e.target.id === 'oPhoto') ownerPhotoChosen(e.target);
   if (e.target.id === 'aLat' || e.target.id === 'aLng') { const lat = parseFloat($('#aLat').value), lng = parseFloat($('#aLng').value); if (isFinite(lat) && isFinite(lng)) setAdminPin(lat, lng, false); }
 });
 // Coming back to the tab re-checks the membership, so an ended membership can't keep showing a pass.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && view === 'pass' && member && member.live && !billing.delStep) loadStatus().then(rerender);
+  if (document.visibilityState === 'visible' && view === 'pass' && member && member.live && !billing.delStep && ui.passTab !== 'business') loadStatus().then(rerender);
 });
 document.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -2239,6 +2422,7 @@ document.addEventListener('submit', (e) => {
   if (f.id === 'signinForm') { member = { name: $('#sName').value.trim(), since: Date.now(), code: 'GS-' + Math.random().toString(36).slice(2, 7).toUpperCase() }; store.set('member', member); return go('pass'); }
   if (f.id === 'partnerForm') return submitPartner();
   if (f.id === 'adminForm') return adminSave();
+  if (f.id === 'ownerForm') return ownerSave();
   if (f.id === 'custForm') return adminSaveCustomer();
   if (f.id === 'refForm') return claimReferral($('#refCode').value);
   if (f.id === 'payJoinForm') return startSignupCheckout();
