@@ -927,14 +927,10 @@ function vHome() {
     ${heroOffers()}
   </div></section>
 
-  <section><div class="wrap">
-    <div class="sec-head"><p class="eyebrow">How it works</p><h2>Find Show Save</h2></div>
-    <div class="grid g3">
-      <div class="card"><span class="step-n">1</span><h3>Find A Spot</h3><p>Browse restaurants and local businesses on the map</p></div>
-      <div class="card"><span class="step-n">2</span><h3>Show Your Pass</h3><p>Before you pay, show the live pass on your phone</p></div>
-      <div class="card"><span class="step-n">3</span><h3>Save When You Pay</h3><p>Staff apply the offer before you pay</p></div>
-    </div>
-  </div></section>
+  ${featured.length ? `<section><div class="wrap">
+    <div class="results-head"><div class="sec-head" style="margin:0"><h2>Featured Partners</h2></div><a class="btn" href="#restaurants" data-go="restaurants">See All Partners</a></div>
+    <div class="grid g3" style="margin-top: 24px">${featured.map((r) => restaurantCard(r, true)).join('')}</div>
+  </div></section>` : ''}
 
   <section class="sand"><div class="wrap">
     <div class="grid g3">
@@ -943,11 +939,6 @@ function vHome() {
       <div><p class="stat">1</p><p style="margin-top:8px; color: var(--ink-2)">Pass for every partner. No card to carry or lose.</p></div>
     </div>
   </div></section>
-
-  ${featured.length ? `<section><div class="wrap">
-    <div class="results-head"><div class="sec-head" style="margin:0"><h2>Featured Partners</h2></div><a class="btn" href="#restaurants" data-go="restaurants">See All Partners</a></div>
-    <div class="grid g3" style="margin-top: 24px">${featured.map((r) => restaurantCard(r, true)).join('')}</div>
-  </div></section>` : ''}
 
   <section class="dark on-dark"><div class="wrap band">
     <div class="sec-head" style="margin:0"><p class="eyebrow" style="color: var(--mustard)">For business owners</p><h2 style="color: var(--linen)">Join for free<br><span style="color: var(--mustard)">Grow your brand</span></h2><p>No fees, no commissions, no new hardware.<br>You choose the offer and the days it runs.</p><div style="margin-top:14px"><a class="btn pri" href="#partners" data-go="partners">Become A Partner</a></div></div>
